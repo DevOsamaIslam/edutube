@@ -10,10 +10,20 @@ export interface YouTubeEvent {
   timestamp: number;
 }
 
+/**
+ * Listens to YouTube playback by attaching media listeners directly to the
+ * <video> elements on the page, mirroring the YouTube enhancer project
+ * (code-charity/youtube). Window-level media listeners are unreliable inside
+ * a content script (isolated world), so we attach per-element and keep a
+ * WeakSet so each video is wired up only once. YouTube re-renders the player
+ * as a SPA, so we re-scan for new video elements on DOM changes.
+ */
 export class YouTubeService extends EventEmitter {
   private videoId: string | null = null;
   private isListening = false;
   private lastEventTime = 0;
+  private attachedVideos = new WeakSet<HTMLVideoElement>();
+  private observer: MutationObserver | null = null;
   private readonly DEBOUNCE_MS = 300;
 
   constructor() {
@@ -23,20 +33,21 @@ export class YouTubeService extends EventEmitter {
 
   /**
    * Start listening to YouTube video playback events on the page.
-   * Works with both the YouTube embed player and the main youtube.com page.
    */
   startListening(): void {
     if (this.isListening) return;
     this.isListening = true;
 
-    // Listen for custom events dispatched by content script or page
+    // Custom events dispatched by other content script logic
     window.addEventListener('yt-playback-event', this.handleYouTubeEvent as EventListener);
 
-    // Also listen to native media events
-    window.addEventListener('play', this.handleNativePlay);
-    window.addEventListener('pause', this.handleNativePause);
-    window.addEventListener('seeking', this.handleNativeSeek);
-    window.addEventListener('ended', this.handleNativeEnded);
+    this.attachToAllVideos();
+
+    // Re-attach to any new video elements YouTube swaps in (SPA navigation)
+    this.observer = new MutationObserver(() => this.attachToAllVideos());
+    if (document.body) {
+      this.observer.observe(document.body, { childList: true, subtree: true });
+    }
   }
 
   /**
@@ -47,10 +58,8 @@ export class YouTubeService extends EventEmitter {
     this.isListening = false;
 
     window.removeEventListener('yt-playback-event', this.handleYouTubeEvent as EventListener);
-    window.removeEventListener('play', this.handleNativePlay);
-    window.removeEventListener('pause', this.handleNativePause);
-    window.removeEventListener('seeking', this.handleNativeSeek);
-    window.removeEventListener('ended', this.handleNativeEnded);
+    this.observer?.disconnect();
+    this.observer = null;
   }
 
   /**
@@ -58,6 +67,31 @@ export class YouTubeService extends EventEmitter {
    */
   setVideoId(videoId: string | null): void {
     this.videoId = videoId;
+  }
+
+  private attachToAllVideos(): void {
+    document.querySelectorAll('video').forEach((video) => this.attachToVideo(video as HTMLVideoElement));
+  }
+
+  private attachToVideo(video: HTMLVideoElement): void {
+    if (this.attachedVideos.has(video)) return;
+    this.attachedVideos.add(video);
+
+    video.addEventListener('play', () => {
+      this.debounce(() => this.emit('play', this.buildEvent('play', video)));
+    });
+    video.addEventListener('pause', () => {
+      this.debounce(() => this.emit('pause', this.buildEvent('pause', video)));
+    });
+    video.addEventListener('seeking', () => {
+      this.debounce(() => this.emit('seek', this.buildEvent('seek', video)));
+    });
+    video.addEventListener('ended', () => {
+      const event = this.buildEvent('ended', video);
+      this.emit('ended', event);
+      // Also emit 'finished' as an alias for overlay triggering
+      this.emit('finished', { ...event, type: 'finished' });
+    });
   }
 
   private debounce = (fn: () => void) => {
@@ -77,59 +111,15 @@ export class YouTubeService extends EventEmitter {
     } as YouTubeEvent);
   };
 
-  private handleNativePlay = () => {
-    this.debounce(() => {
-      this.emit('play', {
-        type: 'play',
-        videoId: this.videoId,
-        currentTime: 0,
-        duration: 0,
-        timestamp: Date.now(),
-      });
-    });
-  };
-
-  private handleNativePause = () => {
-    this.debounce(() => {
-      this.emit('pause', {
-        type: 'pause',
-        videoId: this.videoId,
-        currentTime: 0,
-        duration: 0,
-        timestamp: Date.now(),
-      });
-    });
-  };
-
-  private handleNativeSeek = () => {
-    this.debounce(() => {
-      this.emit('seek', {
-        type: 'seek',
-        videoId: this.videoId,
-        currentTime: 0,
-        duration: 0,
-        timestamp: Date.now(),
-      });
-    });
-  };
-
-  private handleNativeEnded = () => {
-    this.emit('ended', {
-      type: 'ended',
+  private buildEvent(type: YouTubeEventType, video: HTMLVideoElement): YouTubeEvent {
+    return {
+      type,
       videoId: this.videoId,
-      currentTime: 0,
-      duration: 0,
+      currentTime: video.currentTime,
+      duration: Number.isFinite(video.duration) ? video.duration : 0,
       timestamp: Date.now(),
-    });
-    // Also emit 'finished' as an alias for overlay triggering
-    this.emit('finished', {
-      type: 'finished',
-      videoId: this.videoId,
-      currentTime: 0,
-      duration: 0,
-      timestamp: Date.now(),
-    });
-  };
+    };
+  }
 }
 
 export const youtubeService = new YouTubeService();

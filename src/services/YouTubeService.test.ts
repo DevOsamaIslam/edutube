@@ -122,13 +122,38 @@ describe('YouTubeService', () => {
 
     service.startListening();
     expect(addSpy).toHaveBeenCalledWith('yt-playback-event', expect.any(Function));
-    expect(addSpy).toHaveBeenCalledWith('play', expect.any(Function));
 
     service.stopListening();
     expect(removeSpy).toHaveBeenCalledWith('yt-playback-event', expect.any(Function));
-    expect(removeSpy).toHaveBeenCalledWith('play', expect.any(Function));
 
     addSpy.mockRestore();
     removeSpy.mockRestore();
+  });
+
+  it('should emit ended when a video element fires its ended event', () => {
+    const service = new YouTubeService();
+    service.setVideoId('abc123');
+    service.startListening();
+
+    const video = document.createElement('video');
+    document.body.appendChild(video);
+
+    const handler = vi.fn();
+    service.on('ended', handler);
+
+    // Trigger the mutation observer path (runs as a microtask)
+    document.body.appendChild(document.createElement('div'));
+
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        video.dispatchEvent(new Event('ended'));
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(handler.mock.calls[0][0].videoId).toBe('abc123');
+
+        service.stopListening();
+        video.remove();
+        resolve(undefined);
+      }, 50);
+    });
   });
 });
