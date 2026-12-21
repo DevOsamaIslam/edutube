@@ -1,4 +1,4 @@
-import { EventEmitter } from 'events';
+import { EventEmitter } from '../utils/EventEmitter';
 
 export type YouTubeEventType = 'play' | 'pause' | 'seek' | 'finished' | 'ended';
 
@@ -30,7 +30,7 @@ export class YouTubeService extends EventEmitter {
     this.isListening = true;
 
     // Listen for custom events dispatched by content script or page
-    window.addEventListener('yt-playback-event', this.handleYouTubeEvent);
+    window.addEventListener('yt-playback-event', this.handleYouTubeEvent as EventListener);
 
     // Also listen to native media events
     window.addEventListener('play', this.handleNativePlay);
@@ -46,7 +46,7 @@ export class YouTubeService extends EventEmitter {
     if (!this.isListening) return;
     this.isListening = false;
 
-    window.removeEventListener('yt-playback-event', this.handleYouTubeEvent);
+    window.removeEventListener('yt-playback-event', this.handleYouTubeEvent as EventListener);
     window.removeEventListener('play', this.handleNativePlay);
     window.removeEventListener('pause', this.handleNativePause);
     window.removeEventListener('seeking', this.handleNativeSeek);
@@ -67,8 +67,9 @@ export class YouTubeService extends EventEmitter {
     fn();
   };
 
-  private handleYouTubeEvent = (event: CustomEvent) => {
-    const detail = event.detail as Partial<YouTubeEvent>;
+  private handleYouTubeEvent = (event: Event) => {
+    const detail = (event as CustomEvent).detail as Partial<YouTubeEvent>;
+    if (!detail || !detail.type) return;
     this.emit(detail.type, {
       ...detail,
       videoId: detail.videoId ?? this.videoId,

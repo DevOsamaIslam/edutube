@@ -46,15 +46,16 @@ export const Overlay: React.FC = () => {
 
   const handleVideoFinished = useCallback((event: YouTubeEvent) => {
     if (!event.videoId) return;
+    const vidId = event.videoId;
     const now = Date.now();
     if (now - lastTrigger < TRIGGER_INTERVAL_MS) return;
 
     setLastTrigger(now);
-    setVideoId(event.videoId);
+    setVideoId(vidId);
 
     // Fetch transcript and generate questions
-    transcriptService.getTranscript(event.videoId).then((result) => {
-      generateQuestionsFromTranscript(result.fullText, event.videoId);
+    transcriptService.getTranscript(vidId).then((result) => {
+      generateQuestionsFromTranscript(result.fullText, vidId);
     }).catch((err) => {
       console.error('Transcript fetch failed:', err.message);
     });

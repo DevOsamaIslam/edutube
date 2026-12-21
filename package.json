@@ -1,5 +1,5 @@
 {
-  "name": "Youtube Educator",
+  "name": "youtube-educator",
   "version": "0.0.1",
   "description": "Educates users while watching YouTube videos by quizzing them on the content of the video.",
   "private": true,
@@ -22,13 +22,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.12",
-    "@types/react": "^18.3.4",
-    "@vitest/coverage-v8": "^5.1.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "typescript": "^7.1.2",
+    "@types/node": "^20.19.43",
+    "@types/react": "^18.2.24",
+    "@vitest/coverage-v8": "^5.1.2",
+    "typescript": "^5.3.3",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
