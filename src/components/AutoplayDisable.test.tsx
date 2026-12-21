@@ -19,19 +19,22 @@ describe('AutoplayDisable', () => {
     expect(screen.queryByText(/autoplay/i)).toBeNull();
   });
 
-  it('should persist autoplay preference to localStorage', () => {
-    // Create mock autoplay button
-    const btn = document.createElement('button');
-    btn.setAttribute('aria-label', 'Autoplay is on');
-    btn.setAttribute('aria-pressed', 'true');
-    document.body.appendChild(btn);
-
-    const clickSpy = vi.spyOn(btn, 'click');
+  it('should click the autoplay toggle when autoplay is on and persist the preference', () => {
+    // Mimic the live YouTube player DOM
+    document.body.innerHTML = `
+      <button class="ytp-button ytp-autonav-toggle" aria-label="Autoplay is on">
+        <div class="ytp-autonav-toggle-button-container">
+          <div class="ytp-autonav-toggle-button" aria-checked="true"></div>
+        </div>
+      </button>
+    `;
+    const button = document.querySelector('button.ytp-autonav-toggle') as HTMLButtonElement;
+    const clickSpy = vi.spyOn(button, 'click').mockImplementation(() => {});
 
     render(<AutoplayDisable />);
 
-    // Wait for the effect to run (2 second timeout)
     return new Promise((resolve) => {
+      // Throttle-safe: first run after 1500ms timer, then re-check via observer
       setTimeout(() => {
         expect(clickSpy).toHaveBeenCalled();
         const stored = localStorage.getItem('edutube_autoplay_pref');
@@ -42,6 +45,27 @@ describe('AutoplayDisable', () => {
         }
         resolve(undefined);
       }, 2500);
+    });
+  });
+
+  it('should not click the autoplay toggle when autoplay is already off', () => {
+    document.body.innerHTML = `
+      <button class="ytp-button ytp-autonav-toggle" aria-label="Autoplay is off">
+        <div class="ytp-autonav-toggle-button-container">
+          <div class="ytp-autonav-toggle-button" aria-checked="false"></div>
+        </div>
+      </button>
+    `;
+    const button = document.querySelector('button.ytp-autonav-toggle') as HTMLButtonElement;
+    const clickSpy = vi.spyOn(button, 'click').mockImplementation(() => {});
+
+    render(<AutoplayDisable />);
+
+    return new Promise((resolve) => {
+      setTimeout(() => {
+        expect(clickSpy).not.toHaveBeenCalled();
+        resolve(undefined);
+      }, 1000);
     });
   });
 

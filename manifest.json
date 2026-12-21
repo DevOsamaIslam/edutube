@@ -1,13 +1,15 @@
 {
-  "manifestVersion": 3,
+  "manifest_version": 3,
   "name": "Youtube Educator",
   "version": "1.0.0",
-  "description": "Educates users while watching YouTube videos by disabling autoplay, fetching transcripts, generating questions from LLM, and overlaying player screens.",
-  "defaultLandingPage": {"path": "/index.html"},
-  "tabs": [{"name": "YouTube", "webPageUrl": "https://www.youtube.com", "startedURL":"https://www.youtube.com", "matchPath": true}],
-  "background": { "serviceWorkerCommit": "true" },
-  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
-  "resources": { "assets": { "youtube-transcript.mp4": "youtube-transcript.mp4" } },
-  "permissions": ["activeTab", "storage", "youtube", "audio"],
-  "hostPermissions": ["*/*"],
+  "description": "Educates users while watching YouTube videos by disabling autoplay, fetching transcripts, and overlaying the player screen with questions.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.youtube.com/*", "https://*.youtube.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://*.youtube.com/*"],
+      "js": ["./src/content.tsx"],
+      "run_at": "document_idle"
+    }
+  ]
 }
