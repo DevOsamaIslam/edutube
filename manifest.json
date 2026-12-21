@@ -4,11 +4,10 @@
   "version": "1.0.0",
   "description": "Educates users while watching YouTube videos by disabling autoplay, fetching transcripts, generating questions from LLM, and overlaying player screens.",
   "defaultLandingPage": {"path": "/index.html"},
-  "tabs": [{"name": "YouTube", "webPageUrl": "https://www.youtube.com","startedURL":"https://www.youtube.com","matchPath": true}],
+  "tabs": [{"name": "YouTube", "webPageUrl": "https://www.youtube.com", "startedURL":"https://www.youtube.com", "matchPath": true}],
   "background": { "serviceWorkerCommit": "true" },
   "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
-  "resources": { "assets": { "youtube-transcript.mp4": "" } },
-  "permissions": ["activeTab", "storage" ],
-  "hostPermissions": ["*/*"], 
-  "optionalDependencies": []
+  "resources": { "assets": { "youtube-transcript.mp4": "youtube-transcript.mp4" } },
+  "permissions": ["activeTab", "storage", "youtube", "audio"],
+  "hostPermissions": ["*/*"],
 }
