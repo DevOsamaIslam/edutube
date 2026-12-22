@@ -1,0 +1,429 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  LinearProgress,
+  Paper,
+  Typography,
+  Alert,
+  FormControl,
+  Select,
+  MenuItem,
+  TextField,
+  InputAdornment,
+} from '@mui/material';
+import { AIRuntime, formatMB, type BackendModeChoice } from './ai-runtime';
+import { detectWebGPU, getModelDef, modelsForMode, defaultModelForMode } from './backends/registry';
+import type { BackendMode } from './backends/types';
+
+
+interface DisplayMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+type Phase = 'detecting' | 'unloaded' | 'loading' | 'loaded' | 'error';
+
+async function getModelCacheStatus(modelId: string): Promise<{ cached: boolean; bytes: number }> {
+  try {
+    const keys = await caches.keys();
+    let bytes = 0;
+    for (const key of keys) {
+      const cache = await caches.open(key);
+      const requests = await cache.keys();
+      for (const req of requests) {
+        if (req.url.includes(modelId)) {
+          const res = await cache.match(req);
+          if (res) {
+            const buf = await res.arrayBuffer();
+            bytes += buf.byteLength;
+          }
+        }
+      }
+    }
+    return { cached: bytes > 0, bytes };
+  } catch {
+    return { cached: false, bytes: 0 };
+  }
+}
+
+async function deleteModelCache(modelId: string): Promise<number> {
+  const keys = await caches.keys();
+  let deleted = 0;
+  for (const key of keys) {
+    const cache = await caches.open(key);
+    const requests = await cache.keys();
+    for (const req of requests) {
+      if (req.url.includes(modelId)) {
+        if (await cache.delete(req)) deleted++;
+      }
+    }
+    if ((await cache.keys()).length === 0) {
+      await caches.delete(key);
+    }
+  }
+  return deleted;
+}
+
+export default function App() {
+  const [phase, setPhase] = useState<Phase>('detecting');
+  const [modeChoice, setModeChoice] = useState<BackendModeChoice>('auto');
+  const [gpuInfo, setGpuInfo] = useState<{ supported: boolean; error?: string } | null>(null);
+  const [modelId, setModelId] = useState<string>(defaultModelForMode('cpu'));
+  const [loadedMode, setLoadedMode] = useState<BackendMode | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [progressText, setProgressText] = useState('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [cacheState, setCacheState] = useState<{ cached: boolean; bytes: number }>({ cached: false, bytes: 0 });
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const runtimeRef = useRef<AIRuntime | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Lazy-init the runtime once on mount
+  useEffect(() => {
+    runtimeRef.current = new AIRuntime();
+    return () => {
+      runtimeRef.current?.terminate();
+      runtimeRef.current = null;
+    };
+  }, []);
+
+  // GPU detection on mount
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const info = await detectWebGPU();
+      if (cancelled) return;
+      setGpuInfo({ supported: info.supported, error: info.error });
+      setPhase(info.supported ? 'unloaded' : 'unloaded');
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Selected model catalog changes based on mode choice
+  const effectiveMode: BackendMode = modeChoice === 'auto' ? (gpuInfo?.supported ? 'gpu' : 'cpu') : modeChoice;
+  const modelChoices = modelsForMode(effectiveMode);
+
+  // When the model choice changes due to a mode change, reset the model to the mode default
+  useEffect(() => {
+    if (!modelChoices.find((m) => m.id === modelId)) {
+      setModelId(defaultModelForMode(effectiveMode));
+    }
+  }, [effectiveMode, modelId, modelChoices]);
+
+  // Refresh the cached-model indicator when the model changes
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const state = await getModelCacheStatus(modelId);
+      if (!cancelled) setCacheState(state);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [modelId]);
+
+  // Auto-scroll chat
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
+  }, [messages, isGenerating]);
+
+  const selectedLabel = getModelDef(effectiveMode, modelId) ?? getModelDef('cpu', modelId);
+
+  const loadModel = useCallback(async () => {
+    if (!runtimeRef.current) return;
+    setErrorMessage(null);
+    setPhase('loading');
+    setProgress(0);
+    setProgressText('Starting…');
+
+    runtimeRef.current.setProgressListener((p, text) => {
+      setProgress(p);
+      setProgressText(text || '');
+    });
+
+    try {
+      const result = await runtimeRef.current.load(modeChoice, modelId);
+      setLoadedMode(result.mode);
+      setPhase('loaded');
+      setProgress(1);
+      setProgressText(result.mode === 'gpu' ? 'Model ready (GPU)' : 'Model ready (CPU)');
+      setCacheState(await getModelCacheStatus(modelId));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setPhase('error');
+      setErrorMessage(message);
+      setLoadedMode(null);
+    } finally {
+      runtimeRef.current.setProgressListener(null);
+    }
+  }, [modeChoice, modelId]);
+
+  const unloadModel = useCallback(async () => {
+    await runtimeRef.current?.unload();
+    setLoadedMode(null);
+    setMessages([]);
+    setPhase('unloaded');
+    setProgress(0);
+    setProgressText('');
+  }, []);
+
+
+  const deleteModel = useCallback(async () => {
+    setIsDeleting(true);
+    setErrorMessage(null);
+    try {
+      await unloadModel();
+      const deleted = await deleteModelCache(modelId);
+      setCacheState({ cached: false, bytes: 0 });
+      if (deleted === 0) setErrorMessage('No cached artifacts were found to delete.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsDeleting(false);
+    }
+  }, [modelId, unloadModel]);
+
+  const sendMessage = useCallback(async () => {
+    const text = input.trim();
+    if (!text || isGenerating || !runtimeRef.current || phase !== 'loaded') return;
+
+    setInput('');
+    setIsGenerating(true);
+    setErrorMessage(null);
+
+    const nextMessages: DisplayMessage[] = [...messages, { role: 'user', content: text }];
+    setMessages([...nextMessages, { role: 'assistant', content: '' }]);
+
+    try {
+      const fullText = await runtimeRef.current.generate(
+        [
+          { role: 'system', content: 'You are a helpful, concise assistant that explains concepts clearly.' },
+          ...nextMessages.map((m) => ({ role: m.role, content: m.content })),
+        ],
+        (token) => {
+          setMessages((prev) => {
+            const next = [...prev];
+            const last = next[next.length - 1];
+            next[next.length - 1] = { role: 'assistant', content: last.content + token };
+            return next;
+          });
+        },
+        { maxTokens: 512 },
+      );
+      if (!fullText) {
+        setMessages((prev) => {
+          const next = [...prev];
+          const last = next[next.length - 1];
+          next[next.length - 1] = { role: 'assistant', content: last.content + '(no response)' };
+          return next;
+        });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setErrorMessage(message);
+      setMessages((prev) => {
+        const next = [...prev];
+        const last = next[next.length - 1];
+        next[next.length - 1] = { role: 'assistant', content: last.content + (last.content ? '\n\n' : '') + '⚠ ' + message };
+        return next;
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  }, [input, isGenerating, phase, messages]);
+
+  const isLoading = phase === 'loading';
+  const isLoaded = phase === 'loaded';
+
+  // Spinner if detection is still running
+  if (phase === 'detecting') {
+    return (
+      <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <Box sx={{ textAlign: 'center' }}>
+          <CircularProgress />
+          <Typography sx={{ mt: 2 }} color="text.secondary">Checking GPU support…</Typography>
+        </Box>
+      </Box>
+    );
+  }
+
+  return (
+    <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: '#f5f7fa' }}>
+      {/* Header */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 3, py: 2, borderBottom: '1px solid #e5e7eb', backgroundColor: '#fff', flexWrap: 'wrap' }}>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>🎓 Youtube Educator — AI assistant</Typography>
+        <Chip
+          size="small"
+          label={loadedMode ? `${loadedMode.toUpperCase()} active` : gpuInfo?.supported ? 'GPU detected' : 'CPU mode'}
+          color={loadedMode === 'gpu' ? 'success' : loadedMode === 'cpu' ? 'info' : gpuInfo?.supported ? 'success' : 'default'}
+          variant="outlined"
+        />
+        <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
+          Runs locally — nothing is sent anywhere
+        </Typography>
+      </Box>
+
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, p: 3, minHeight: 0, overflow: 'hidden' }}>
+        {/* Model panel */}
+        <Paper sx={{ p: 2.5, flex: { md: '0 0 360px' }, display: 'flex', flexDirection: 'column', gap: 2, alignSelf: 'flex-start' }}>
+          <Typography variant="h6">Execution</Typography>
+
+          {/* Mode selector */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <FormControl size="small" sx={{ minWidth: 180 }}>
+              <Select
+                value={modeChoice}
+                onChange={(e) => setModeChoice(e.target.value as BackendModeChoice)}
+              >
+                <MenuItem value="auto">Auto (GPU first, CPU fallback)</MenuItem>
+                <MenuItem value="gpu">GPU only (WebLLM)</MenuItem>
+                <MenuItem value="cpu">CPU only (Transformers.js)</MenuItem>
+              </Select>
+            </FormControl>
+          </Box>
+
+          {gpuInfo && (
+            <Typography variant="caption" color={gpuInfo.supported ? 'success.main' : 'warning.main'}>
+              {gpuInfo.supported
+                ? 'WebGPU adapter available'
+                : `WebGPU unavailable — ${gpuInfo.error ?? 'adapter unavailable'}; CPU backend will be used`}
+            </Typography>
+          )}
+
+          <Typography variant="h6" sx={{ mt: 1 }}>Model</Typography>
+          <FormControl fullWidth size="small">
+            <Select value={modelId} onChange={(e) => setModelId(e.target.value)}>
+              {modelChoices.map((m) => (
+                <MenuItem key={m.id} value={m.id}>
+                  {m.name}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+
+          {selectedLabel && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>{selectedLabel.name}</Typography>
+              <Typography variant="caption" color="text.secondary">{selectedLabel.description}</Typography>
+              <Typography variant="caption">
+                ~{formatMB(selectedLabel.approxDownloadMB)} download
+                {typeof selectedLabel.vramMB === 'number' ? ` · ~${formatMB(selectedLabel.vramMB)} VRAM` : ''}
+                {' · '}{selectedLabel.context} context
+              </Typography>
+              {cacheState.cached && (
+                <Typography variant="caption" color="success.main">
+                  ✓ Cached on this browser (~{formatMB(cacheState.bytes)})
+                </Typography>
+              )}
+            </Box>
+          )}
+
+          {isLoading ? (
+            <Box sx={{ display: 'flex', gap: 1, flexDirection: 'column' }}>
+              <LinearProgress variant="determinate" value={progress * 100} sx={{ width: '100%' }} />
+              <Typography variant="caption" color="text.secondary" sx={{ alignSelf: 'stretch' }}>
+                {progressText || 'Loading model…'}
+              </Typography>
+            </Box>
+          ) : (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <Button variant="contained" onClick={loadModel}>
+                {isLoaded ? 'Reload model' : cacheState.cached ? 'Load cached model' : 'Download & load'}
+              </Button>
+              {isLoaded && (
+                <Button variant="outlined" size="small" onClick={unloadModel}>
+                  Unload model
+                </Button>
+              )}
+              <Button
+                variant="text"
+                size="small"
+                color="error"
+                onClick={deleteModel}
+                disabled={isDeleting || isLoading || !cacheState.cached}
+                sx={{ justifyContent: 'flex-start' }}
+              >
+                {isDeleting ? 'Deleting…' : 'Delete cached model'}
+              </Button>
+            </Box>
+          )}
+
+          {isLoaded && (
+            <Chip size="small" label={`Model loaded · ${loadedMode?.toUpperCase()}`} color={loadedMode === 'gpu' ? 'success' : 'info'} variant="outlined" sx={{ alignSelf: 'flex-start' }} />
+          )}
+          {phase === 'error' && errorMessage && (
+            <Alert severity="error" sx={{ fontSize: 13 }}>{errorMessage}</Alert>
+          )}
+        </Paper>
+
+        {/* Chat panel */}
+        <Paper sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <Box ref={listRef} sx={{ flex: 1, overflowY: 'auto', px: 3, py: 2, display: 'flex', flexDirection: 'column', gap: 2, minHeight: 0 }}>
+            {messages.length === 0 && (
+              <Typography color="text.secondary" variant="body2" sx={{ textAlign: 'center', mt: 6 }}>
+                {isLoaded
+                  ? 'Model is ready. Send a message…'
+                  : 'Pick a model and load it — the chat will appear here.'}
+              </Typography>
+            )}
+            {messages.map((msg, i) => (
+              <Box key={i} sx={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start' }}>
+                <Box
+                  sx={{
+                    maxWidth: '85%',
+                    p: 1.5,
+                    borderRadius: 2,
+                    backgroundColor: msg.role === 'user' ? '#1976d2' : '#eef2f7',
+                    color: msg.role === 'user' ? '#fff' : '#111',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    fontSize: 14,
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {msg.content}
+                </Box>
+              </Box>
+            ))}
+            {isGenerating && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: '#666' }}>
+                <CircularProgress size={16} />
+                <Typography variant="caption">Generating…</Typography>
+              </Box>
+            )}
+          </Box>
+          <Box component="form" onSubmit={(e) => { e.preventDefault(); void sendMessage(); }} sx={{ display: 'flex', gap: 1, p: 2, borderTop: '1px solid #e5e7eb' }}>
+            <TextField
+              fullWidth
+              size="small"
+              placeholder={isLoaded ? 'Ask something…' : 'Load the model first'}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              disabled={!isLoaded || isGenerating}
+              variant="outlined"
+              slotProps={{ input: { endAdornment: isGenerating ? <InputAdornment position="end"><CircularProgress size={16} /></InputAdornment> : undefined } }}
+            />
+            <Button variant="contained" type="submit" disabled={!input.trim() || isGenerating || !isLoaded}>
+              Send
+            </Button>
+          </Box>
+        </Paper>
+      </Box>
+
+      {phase === 'error' && errorMessage && (
+        <Box sx={{ px: 3, py: 1.5, borderTop: '1px solid #fee2e2', backgroundColor: '#fff5f5' }}>
+          <Alert severity="error" sx={{ fontSize: 13 }}>{errorMessage}</Alert>
+        </Box>
+      )}
+    </Box>
+  );
+}

@@ -11,12 +11,12 @@ export interface YouTubeEvent {
 }
 
 /**
- * Listens to YouTube playback by attaching media listeners directly to the
- * <video> elements on the page, mirroring the YouTube enhancer project
- * (code-charity/youtube). Window-level media listeners are unreliable inside
- * a content script (isolated world), so we attach per-element and keep a
- * WeakSet so each video is wired up only once. YouTube re-renders the player
- * as a SPA, so we re-scan for new video elements on DOM changes.
+ * Listens to YouTube playback by attaching media listeners to the <video>
+ * elements. We do this the same way the YouTube enhancer project does:
+ * monkey-patch HTMLMediaElement.prototype.play so the listeners are attached
+ * when playback actually starts — YouTube swaps <video> elements during SPA
+ * navigation and ad breaks, and a listener attached to a stale element never
+ * fires. We also re-scan the DOM on mutations as a fallback.
  */
 export class YouTubeService extends EventEmitter {
   private videoId: string | null = null;
@@ -40,6 +40,10 @@ export class YouTubeService extends EventEmitter {
 
     // Custom events dispatched by other content script logic
     window.addEventListener('yt-playback-event', this.handleYouTubeEvent as EventListener);
+
+    // Attach listeners the moment any video element starts playing
+    // (the enhancer's play-patch pattern)
+    this.patchPlay();
 
     this.attachToAllVideos();
 
@@ -69,6 +73,15 @@ export class YouTubeService extends EventEmitter {
     this.videoId = videoId;
   }
 
+  private patchPlay(): void {
+    const original = HTMLMediaElement.prototype.play;
+    const service = this;
+    HTMLMediaElement.prototype.play = function (this: HTMLVideoElement) {
+      service.attachToVideo(this);
+      return original.call(this);
+    };
+  }
+
   private attachToAllVideos(): void {
     document.querySelectorAll('video').forEach((video) => this.attachToVideo(video as HTMLVideoElement));
   }
@@ -87,7 +100,7 @@ export class YouTubeService extends EventEmitter {
       this.debounce(() => this.emit('seek', this.buildEvent('seek', video)));
     });
     video.addEventListener('ended', () => {
-      const event = this.buildEvent('ended', video);
+        const event = this.buildEvent('ended', video);
       this.emit('ended', event);
       // Also emit 'finished' as an alias for overlay triggering
       this.emit('finished', { ...event, type: 'finished' });
