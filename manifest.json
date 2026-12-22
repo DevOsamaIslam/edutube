@@ -1,23 +1,29 @@
 {
   "manifest_version": 3,
-  "name": "Youtube Educator",
+  "name": "Youtube Educator (Experimental)",
   "version": "1.0.0",
-  "description": "Educates users while watching YouTube videos by disabling autoplay, fetching transcripts, and overlaying the player screen with questions.",
+  "description": "Experimental: educates users while watching YouTube videos with local or remote AI quizzes.",
   "permissions": [
-    "storage"
+    "storage",
+    "tabs",
+    "cookies"
   ],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://*.youtube.com/*",
     "https://huggingface.co/*",
-    "https://raw.githubusercontent.com/*"
+    "https://raw.githubusercontent.com/*",
+    "http://64.177.229.9:3000/*"
   ],
+  "background": {
+    "service_worker": "src/background.ts"
+  },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
   "action": {
     "default_popup": "/src/popup/index.html",
-    "default_title": "Youtube Educator"
+    "default_title": "Youtube Educator (Experimental)"
   },
   "content_scripts": [
     {
@@ -29,6 +35,12 @@
         "./src/content.tsx"
       ],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["inference-worker.*.js", "assets/*"],
+      "matches": ["https://www.youtube.com/*", "https://*.youtube.com/*"]
     }
   ],
   "options_ui": {

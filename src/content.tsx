@@ -3,6 +3,20 @@ import { createRoot } from 'react-dom/client';
 import AutoplayDisable from './components/AutoplayDisable';
 import Overlay from './components/Overlay';
 import { youtubeService } from './services/YouTubeService';
+import { CHANNEL_MESSAGE, getChannelFromPage } from './utils/channel';
+
+// The popup asks the content script for the current page's channel. Reading the
+// DOM here also works on watch pages, where the channel is not in the URL.
+chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+  if (
+    typeof message === 'object' &&
+    message !== null &&
+    (message as { type?: unknown }).type === CHANNEL_MESSAGE
+  ) {
+    sendResponse({ channel: getChannelFromPage(document, window.location.href) });
+  }
+  return false;
+});
 
 function EdutubeApp() {
   return (

@@ -1,9 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import React from 'react';
 import { Overlay } from './Overlay';
 import { youtubeService } from '../services/YouTubeService';
+import { generateQuizQuestions } from '../services/QuizGenerationService';
 import '@testing-library/jest-dom/vitest';
+
+vi.mock('../services/QuizGenerationService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/QuizGenerationService')>();
+  return { ...actual, generateQuizQuestions: vi.fn() };
+});
+
+const mockGenerateQuizQuestions = generateQuizQuestions as ReturnType<typeof vi.fn>;
 
 vi.mock('../services/TranscriptService', () => ({
   transcriptService: {
@@ -18,10 +26,13 @@ vi.mock('../services/TranscriptService', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockGenerateQuizQuestions.mockReset();
+  mockGenerateQuizQuestions.mockRejectedValue(new Error('Backend unavailable'));
   document.body.innerHTML = '';
 });
 
 afterEach(() => {
+  cleanup();
   document.body.innerHTML = '';
   youtubeService.removeAllListeners();
 });
@@ -65,6 +76,44 @@ describe('Overlay quiz flow', () => {
       timestamp: Date.now(),
     });
   };
+
+  it('uses backend-generated questions', async () => {
+    const { act } = await import('@testing-library/react');
+    mockGenerateQuizQuestions.mockResolvedValue({
+      metadata: {
+        title: 'Backend quiz title',
+        summary: 'Backend quiz summary',
+        language: 'en',
+        questionCount: 1,
+      },
+      questions: [{
+        id: 'q-vid-1',
+        type: 'multiple_choice',
+        text: 'Backend-generated question',
+        options: ['First option', 'Second option'],
+        correctIndex: 0,
+        evidence: 'Backend evidence',
+        timestamp: Date.now(),
+      }],
+    });
+    document.body.innerHTML = '<div class="html5-video-player"></div>';
+
+    render(<Overlay />);
+    await act(async () => {
+      emitEnded();
+    });
+
+    await screen.findByText('Backend-generated question');
+    expect(screen.getByText('AI generated')).toBeInTheDocument();
+    expect(screen.getByText(/Backend quiz title/)).toBeInTheDocument();
+    expect(screen.getByText('Backend quiz summary')).toBeInTheDocument();
+    expect(mockGenerateQuizQuestions).toHaveBeenCalledWith(
+      'ACTUAL EVIDENCE EXCERPT FROM THE VIDEO',
+      'en',
+      'vid',
+      3,
+    );
+  });
 
   it('walks the whole quiz: answer, evidence on wrong answer, score screen', async () => {
     const { act } = await import('@testing-library/react');

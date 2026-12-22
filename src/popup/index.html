@@ -3,21 +3,56 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Youtube Educator</title>
+    <title>Youtube Educator — Experimental</title>
     <style>
       * { box-sizing: border-box; }
-      body { margin: 0; padding: 16px; font-family: -apple-system, system-ui, sans-serif; width: 260px; background: #fff; }
-      h1 { font-size: 15px; margin: 0 0 4px; }
-      p { font-size: 12px; color: #555; margin: 0 0 12px; }
-      button { width: 100%; padding: 10px 12px; font-size: 14px; font-weight: 600; border: none; border-radius: 8px; background: #1976d2; color: #fff; cursor: pointer; }
+      body { margin: 0; padding: 16px; font-family: -apple-system, system-ui, sans-serif; width: 340px; background: #fff; color: #202124; }
+      h1 { font-size: 17px; margin: 0 0 4px; }
+      h2 { font-size: 14px; margin: 0; }
+      p { font-size: 12px; color: #5f6368; margin: 0 0 12px; line-height: 1.4; }
+      button { padding: 9px 11px; font-size: 13px; font-weight: 600; border: none; border-radius: 7px; background: #1976d2; color: #fff; cursor: pointer; }
       button:hover { background: #1565c0; }
-      .muted { opacity: .55; cursor: default; }
+      button:disabled { opacity: .5; cursor: not-allowed; }
+      button.secondary { background: #eef3f8; color: #174a73; }
+      button.secondary:hover { background: #dfeaf3; }
+      .section { border-top: 1px solid #e8eaed; padding-top: 14px; margin-top: 14px; }
+      .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+      .count { font-size: 11px; color: #5f6368; white-space: nowrap; }
+      #current-channel { margin-bottom: 9px; }
+      #toggle-channel { width: 100%; margin-bottom: 10px; }
+      #watchlist { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 7px; }
+      #watchlist li { display: flex; align-items: center; gap: 7px; padding: 7px 0; border-bottom: 1px solid #f1f3f4; }
+      #watchlist a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #174a73; font-size: 12px; text-decoration: none; }
+      #watchlist a:hover { text-decoration: underline; }
+      #watchlist button { flex-shrink: 0; padding: 5px 7px; font-size: 11px; background: #f1f3f4; color: #5f6368; }
+      #watchlist-status { margin: 8px 0 0; color: #a15c00; }
+      .actions { display: grid; gap: 8px; margin-top: 16px; }
+      [hidden] { display: none !important; }
     </style>
   </head>
   <body>
-    <h1>Youtube Educator</h1>
-    <p>Autoplay is disabled on YouTube and the player overlays video questions.</p>
-    <button id="open-ai">Open AI interface</button>
+    <h1 data-i18n="title">Youtube Educator</h1>
+    <p><strong data-i18n="experimental">Experimental</strong></p>
+    <p data-i18n="description">Autoplay is disabled on YouTube and the player overlays video questions.</p>
+    <section class="section" aria-labelledby="quota-heading">
+      <h2 id="quota-heading" data-i18n="remoteQuota">Remote AI quiz quota</h2>
+      <p id="quota" role="status" aria-live="polite"></p>
+    </section>
+    <section class="section" aria-labelledby="watchlist-heading">
+      <div class="section-heading">
+        <h2 id="watchlist-heading" data-i18n="watchlist">Watchlist</h2>
+        <span id="watchlist-count" class="count"></span>
+      </div>
+      <p id="current-channel"></p>
+      <button id="toggle-channel" type="button" hidden></button>
+      <p id="watchlist-empty" data-i18n="emptyWatchlist">No channels added yet.</p>
+      <ul id="watchlist" aria-label="Watchlist" hidden></ul>
+      <p id="watchlist-status" role="status" aria-live="polite"></p>
+    </section>
+    <div class="actions">
+      <button id="open-ai" type="button" data-i18n="openAi">Open AI interface</button>
+      <button id="open-preferences" type="button" class="secondary" data-i18n="preferences">Preferences</button>
+    </div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

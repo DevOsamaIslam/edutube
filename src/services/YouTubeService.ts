@@ -1,6 +1,6 @@
 import { EventEmitter } from '../utils/EventEmitter';
 
-export type YouTubeEventType = 'play' | 'pause' | 'seek' | 'finished' | 'ended';
+export type YouTubeEventType = 'play' | 'pause' | 'seek' | 'timeupdate' | 'finished' | 'ended';
 
 export interface YouTubeEvent {
   type: YouTubeEventType;
@@ -98,6 +98,9 @@ export class YouTubeService extends EventEmitter {
     });
     video.addEventListener('seeking', () => {
       this.debounce(() => this.emit('seek', this.buildEvent('seek', video)));
+    });
+    video.addEventListener('timeupdate', () => {
+      this.emit('timeupdate', this.buildEvent('timeupdate', video));
     });
     video.addEventListener('ended', () => {
         const event = this.buildEvent('ended', video);

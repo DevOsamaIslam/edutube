@@ -115,6 +115,26 @@ describe('YouTubeService', () => {
     expect(service.videoId).toBe('abc123');
   });
 
+  it('should emit timeupdate with playback position and duration', () => {
+    const service = new YouTubeService();
+    service.setVideoId('abc123');
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'currentTime', { value: 80, configurable: true });
+    Object.defineProperty(video, 'duration', { value: 100, configurable: true });
+    document.body.appendChild(video);
+    service.startListening();
+
+    const handler = vi.fn();
+    service.on('timeupdate', handler);
+    video.dispatchEvent(new Event('timeupdate'));
+
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'timeupdate', videoId: 'abc123', currentTime: 80, duration: 100,
+    }));
+    service.stopListening();
+    video.remove();
+  });
+
   it('should start and stop listening', () => {
     const service = new YouTubeService();
     const addSpy = vi.spyOn(window, 'addEventListener');

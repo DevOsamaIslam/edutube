@@ -87,6 +87,21 @@ describe('TranscriptService', () => {
     await expect(service.getTranscript('dQw4w9WgXcQ')).rejects.toThrow('rate limit');
   });
 
+  it('should fetch and cache each quiz language separately', async () => {
+    mockFetchTranscript.mockResolvedValue([
+      { text: 'Hola', duration: 5, offset: 0, lang: 'es' },
+    ]);
+    const service = new TranscriptService();
+
+    await service.getTranscript('dQw4w9WgXcQ', 'es');
+    await service.getTranscript('dQw4w9WgXcQ', 'es');
+    await service.getTranscript('dQw4w9WgXcQ', 'fr');
+
+    expect(mockFetchTranscript).toHaveBeenCalledTimes(2);
+    expect(mockFetchTranscript).toHaveBeenNthCalledWith(1, 'dQw4w9WgXcQ', { lang: 'es' });
+    expect(mockFetchTranscript).toHaveBeenNthCalledWith(2, 'dQw4w9WgXcQ', { lang: 'fr' });
+  });
+
   it('should clear cache', async () => {
     const service = new TranscriptService();
     mockFetchTranscript.mockResolvedValue([

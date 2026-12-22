@@ -17,6 +17,10 @@ import {
 import { AIRuntime, formatMB, type BackendModeChoice } from './ai-runtime';
 import { detectWebGPU, getModelDef, modelsForMode, defaultModelForMode } from './backends/registry';
 import type { BackendMode } from './backends/types';
+import PreferencesPanel from '../components/PreferencesPanel';
+import { translate, type InterfaceKey } from '../i18n';
+import type { AiMode, LanguageCode, Preferences } from '../services/PreferencesService';
+import { requestBackendChat } from '../services/BackendService';
 
 
 interface DisplayMessage {
@@ -81,6 +85,14 @@ export default function App() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [cacheState, setCacheState] = useState<{ cached: boolean; bytes: number }>({ cached: false, bytes: 0 });
   const [isDeleting, setIsDeleting] = useState(false);
+  const [interfaceLanguage, setInterfaceLanguage] = useState<LanguageCode>('en');
+  const [aiMode, setAiMode] = useState<AiMode>('remote');
+
+  const handlePreferencesChange = useCallback((preferences: Preferences) => {
+    setInterfaceLanguage(preferences.interfaceLanguage);
+    setAiMode(preferences.aiMode);
+  }, []);
+  const t = (key: InterfaceKey) => translate(interfaceLanguage, key);
 
   const runtimeRef = useRef<AIRuntime | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -107,6 +119,14 @@ export default function App() {
       cancelled = true;
     };
   }, []);
+
+  // The popup opens this page with #preferences. The section is mounted after
+  // the initial HTML, so scroll once React has rendered it (and after detection).
+  useEffect(() => {
+    if (window.location.hash === '#preferences') {
+      document.getElementById('preferences')?.scrollIntoView();
+    }
+  }, [phase]);
 
   // Selected model catalog changes based on mode choice
   const effectiveMode: BackendMode = modeChoice === 'auto' ? (gpuInfo?.supported ? 'gpu' : 'cpu') : modeChoice;
@@ -194,7 +214,7 @@ export default function App() {
 
   const sendMessage = useCallback(async () => {
     const text = input.trim();
-    if (!text || isGenerating || !runtimeRef.current || phase !== 'loaded') return;
+    if (!text || isGenerating || (aiMode === 'local' && (!runtimeRef.current || phase !== 'loaded'))) return;
 
     setInput('');
     setIsGenerating(true);
@@ -204,21 +224,24 @@ export default function App() {
     setMessages([...nextMessages, { role: 'assistant', content: '' }]);
 
     try {
-      const fullText = await runtimeRef.current.generate(
-        [
-          { role: 'system', content: 'You are a helpful, concise assistant that explains concepts clearly.' },
-          ...nextMessages.map((m) => ({ role: m.role, content: m.content })),
-        ],
-        (token) => {
-          setMessages((prev) => {
-            const next = [...prev];
-            const last = next[next.length - 1];
-            next[next.length - 1] = { role: 'assistant', content: last.content + token };
-            return next;
-          });
-        },
-        { maxTokens: 512 },
-      );
+      const chatMessages = [
+        { role: 'system' as const, content: 'You are a helpful, concise assistant that explains concepts clearly.' },
+        ...nextMessages.map((m) => ({ role: m.role, content: m.content })),
+      ];
+      const fullText = aiMode === 'remote'
+        ? await requestBackendChat(chatMessages, 512)
+        : await runtimeRef.current!.generate(
+          chatMessages,
+          (token) => {
+            setMessages((prev) => {
+              const next = [...prev];
+              const last = next[next.length - 1];
+              next[next.length - 1] = { role: 'assistant', content: last.content + token };
+              return next;
+            });
+          },
+          { maxTokens: 512 },
+        );
       if (!fullText) {
         setMessages((prev) => {
           const next = [...prev];
@@ -239,7 +262,7 @@ export default function App() {
     } finally {
       setIsGenerating(false);
     }
-  }, [input, isGenerating, phase, messages]);
+  }, [input, isGenerating, phase, messages, aiMode]);
 
   const isLoading = phase === 'loading';
   const isLoaded = phase === 'loaded';
@@ -260,7 +283,7 @@ export default function App() {
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: '#f5f7fa' }}>
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 3, py: 2, borderBottom: '1px solid #e5e7eb', backgroundColor: '#fff', flexWrap: 'wrap' }}>
-        <Typography variant="h6" sx={{ fontWeight: 700 }}>🎓 Youtube Educator — AI assistant</Typography>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>🎓 {t('title')} — AI assistant</Typography>
         <Chip
           size="small"
           label={loadedMode ? `${loadedMode.toUpperCase()} active` : gpuInfo?.supported ? 'GPU detected' : 'CPU mode'}
@@ -268,11 +291,15 @@ export default function App() {
           variant="outlined"
         />
         <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
-          Runs locally — nothing is sent anywhere
+          {aiMode === 'local' ? 'Runs locally — nothing is sent anywhere' : 'Remote AI — uses your registered API key'}
         </Typography>
       </Box>
 
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, p: 3, minHeight: 0, overflow: 'hidden' }}>
+      <Box sx={{ px: 3, pt: 3 }}>
+        <PreferencesPanel onPreferencesChange={handlePreferencesChange} />
+      </Box>
+
+      <Box sx={{ flex: 1, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, p: 3, minHeight: 0, overflow: 'auto' }}>
         {/* Model panel */}
         <Paper sx={{ p: 2.5, flex: { md: '0 0 360px' }, display: 'flex', flexDirection: 'column', gap: 2, alignSelf: 'flex-start' }}>
           <Typography variant="h6">Execution</Typography>
@@ -405,14 +432,14 @@ export default function App() {
             <TextField
               fullWidth
               size="small"
-              placeholder={isLoaded ? 'Ask something…' : 'Load the model first'}
+              placeholder={aiMode === 'remote' ? 'Ask something…' : isLoaded ? 'Ask something…' : 'Load the model first'}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              disabled={!isLoaded || isGenerating}
+              disabled={aiMode === 'local' && (!isLoaded || isGenerating)}
               variant="outlined"
               slotProps={{ input: { endAdornment: isGenerating ? <InputAdornment position="end"><CircularProgress size={16} /></InputAdornment> : undefined } }}
             />
-            <Button variant="contained" type="submit" disabled={!input.trim() || isGenerating || !isLoaded}>
+            <Button variant="contained" type="submit" disabled={!input.trim() || isGenerating || (aiMode === 'local' && !isLoaded)}>
               Send
             </Button>
           </Box>

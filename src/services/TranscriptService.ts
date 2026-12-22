@@ -1,5 +1,6 @@
 import { YoutubeTranscript, YoutubeTranscriptError, YoutubeTranscriptTooManyRequestError, YoutubeTranscriptVideoUnavailableError, YoutubeTranscriptDisabledError, YoutubeTranscriptNotAvailableError, YoutubeTranscriptNotAvailableLanguageError, type TranscriptResponse } from 'youtube-transcript';
 import { z } from 'zod';
+import type { LanguageCode } from './PreferencesService';
 
 export interface TranscriptEntry {
   text: string;
@@ -51,17 +52,19 @@ export class TranscriptService {
   /**
    * Fetch transcript for a video, with caching and error handling.
    */
-  async getTranscript(videoIdOrUrl: string): Promise<TranscriptResult> {
+  async getTranscript(videoIdOrUrl: string, language: LanguageCode = 'en'): Promise<TranscriptResult> {
     const videoId = this.extractVideoId(videoIdOrUrl);
+    const cacheKey = `${videoId}:${language}`;
 
-    // Check cache
-    const cached = this.cache.get(videoId);
+    // Check cache, including the language so changing preference never returns
+    // a transcript fetched in a different language.
+    const cached = this.cache.get(cacheKey);
     if (cached && Date.now() - cached.fetchedAt < this.CACHE_TTL_MS) {
       return cached;
     }
 
     try {
-      const response: TranscriptResponse[] = await YoutubeTranscript.fetchTranscript(videoId, { lang: 'en' });
+      const response: TranscriptResponse[] = await YoutubeTranscript.fetchTranscript(videoId, { lang: language });
 
       const entries: TranscriptEntry[] = response.map((r) => ({
         text: r.text,
@@ -81,7 +84,7 @@ export class TranscriptService {
       // Validate with Zod
       TranscriptResultSchema.parse(result);
 
-      this.cache.set(videoId, result);
+      this.cache.set(cacheKey, result);
       return result;
     } catch (error) {
        if (error instanceof Error && (error.message.includes('rate limit') || error.message.includes('exceeded'))) {
