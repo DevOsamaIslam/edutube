@@ -1,4 +1,4 @@
-import { openPreferences } from './ai-launcher';
+import { openCredits, openPreferences } from './ai-launcher';
 import { getActiveChannel } from './channel';
 import { interpolate, translate, type InterfaceKey } from '../i18n';
 import { requestBackendQuota } from '../services/BackendService';
@@ -162,6 +162,7 @@ async function toggleChannel() {
 }
 
 async function initPopup() {
+  element('open-credits').addEventListener('click', () => void openCredits());
   element('open-preferences').addEventListener('click', () => void openPreferences());
   element('toggle-channel').addEventListener('click', () => void toggleChannel());
   subscribeToWatchlist((next) => {

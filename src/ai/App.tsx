@@ -140,8 +140,9 @@ export default function App() {
   // The popup opens this page with #preferences. The section is mounted after
   // the initial HTML, so scroll once React has rendered it (and after detection).
   useEffect(() => {
-    if (window.location.hash === '#preferences') {
-      document.getElementById('preferences')?.scrollIntoView();
+    const sectionId = window.location.hash.slice(1);
+    if (sectionId === 'preferences' || sectionId === 'credits') {
+      document.getElementById(sectionId)?.scrollIntoView();
     }
   }, [phase]);
 
@@ -285,18 +286,6 @@ export default function App() {
   const isLoading = phase === 'loading';
   const isLoaded = phase === 'loaded';
 
-  // Spinner if detection is still running
-  if (aiMode === 'local' && phase === 'detecting') {
-    return (
-      <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <Box sx={{ textAlign: 'center' }}>
-          <CircularProgress />
-          <Typography sx={{ mt: 2 }} color="text.secondary">Checking GPU support…</Typography>
-        </Box>
-      </Box>
-    );
-  }
-
   return (
     <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: '#f5f7fa' }}>
       {/* Header */}
@@ -326,6 +315,13 @@ export default function App() {
         {aiMode === 'local' && (
         <Paper sx={{ p: 2.5, flex: { md: '0 0 360px' }, display: 'flex', flexDirection: 'column', gap: 2, alignSelf: 'flex-start' }}>
           <Typography variant="h6">Execution</Typography>
+
+          {phase === 'detecting' && (
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <CircularProgress size={20} />
+              <Typography variant="body2" color="text.secondary">Checking GPU support…</Typography>
+            </Box>
+          )}
 
           {/* Mode selector */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -386,7 +382,7 @@ export default function App() {
             </Box>
           ) : (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <Button variant="contained" onClick={loadModel}>
+              <Button variant="contained" onClick={loadModel} disabled={phase === 'detecting'}>
                 {isLoaded ? 'Reload model' : cacheState.cached ? 'Load cached model' : 'Download & load'}
               </Button>
               {isLoaded && (

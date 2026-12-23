@@ -9,6 +9,7 @@ import {
   type SolPaymentConfig,
   type SolPaymentSession,
 } from '../services/PaymentService';
+import { createPaymentQrDataUrl } from '../services/PaymentQrService';
 
 interface CreditsPanelProps {
   apiKey: string;
@@ -28,6 +29,8 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
   const [balance, setBalance] = useState<number | null>(null);
   const [creditsInput, setCreditsInput] = useState('1000');
   const [session, setSession] = useState<SolPaymentSession | null>(null);
+  const [qrCode, setQrCode] = useState<string | null>(null);
+  const [qrError, setQrError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -69,6 +72,19 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
       clearInterval(timer);
     };
   }, [refresh]);
+
+  useEffect(() => {
+    let active = true;
+    setQrCode(null);
+    setQrError('');
+    if (!session?.paymentUri) return () => { active = false; };
+    void createPaymentQrDataUrl(session.paymentUri).then((dataUrl) => {
+      if (active) setQrCode(dataUrl);
+    }).catch((cause) => {
+      if (active) setQrError(cause instanceof Error ? cause.message : 'Could not create the payment QR code');
+    });
+    return () => { active = false; };
+  }, [session?.paymentUri]);
 
   const credits = Number(creditsInput);
   const validCredits = Number.isInteger(credits) && credits >= 1 && credits <= 1_000_000;
@@ -122,7 +138,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
   };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, borderTop: '1px solid #e5e7eb', pt: 2 }}>
+    <Box id="credits" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, borderTop: '1px solid #e5e7eb', pt: 2 }}>
       <Typography variant="subtitle1">SOL credits</Typography>
       <Typography variant="body2" color="text.secondary">
         1 SOL = 1,000 credits. Credits are added after a finalized Solana payment.
@@ -169,6 +185,20 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
             {session.lamports === 0 ? 'Listening for any SOL amount' : `Listening for ${session.amountSol} SOL`} · expires {new Date(session.expiresAt).toLocaleString()}
           </Typography>
           <Typography variant="body2">Memo: {session.memo}</Typography>
+          {qrCode && (
+            <Box sx={{ mt: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+              <img
+                src={qrCode}
+                alt={`QR code to pay ${session.amountSol} SOL`}
+                width={256}
+                height={256}
+                style={{ maxWidth: '100%', height: 'auto', backgroundColor: '#fff' }}
+              />
+              <Typography variant="caption">
+                Scan with a Solana wallet {session.lamports === 0 ? 'to choose an amount' : `to pay ${session.amountSol} SOL`}.
+              </Typography>
+            </Box>
+          )}
           <Button
             component="a"
             href={session.paymentUri}
@@ -184,6 +214,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
           </Button>
         </Alert>
       )}
+      {qrError && <Alert severity="error">{qrError}</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
       <Typography variant="caption" color="text.secondary">

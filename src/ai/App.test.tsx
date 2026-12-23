@@ -95,4 +95,19 @@ describe('AI mode interface', () => {
     expect(screen.queryByText('Local AI chat')).not.toBeInTheDocument();
     expect(mocks.runtimeTerminate).toHaveBeenCalled();
   });
+
+  it('keeps preferences visible while GPU detection is pending', async () => {
+    let finishDetection!: (value: { supported: boolean }) => void;
+    mocks.detectWebGPU.mockReturnValue(new Promise((resolve) => {
+      finishDetection = resolve;
+    }));
+    render(<App />);
+    fireEvent.click(await screen.findByText('Choose local'));
+
+    expect(await screen.findByText('Checking GPU support…')).toBeInTheDocument();
+    expect(screen.getByText('Choose remote')).toBeInTheDocument();
+
+    finishDetection({ supported: false });
+    await waitFor(() => expect(screen.queryByText('Checking GPU support…')).not.toBeInTheDocument());
+  });
 });
