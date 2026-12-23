@@ -20,7 +20,6 @@ import type { BackendMode } from './backends/types';
 import PreferencesPanel from '../components/PreferencesPanel';
 import { translate, type InterfaceKey } from '../i18n';
 import type { AiMode, LanguageCode, Preferences } from '../services/PreferencesService';
-import { requestBackendChat } from '../services/BackendService';
 
 
 interface DisplayMessage {
@@ -72,7 +71,7 @@ async function deleteModelCache(modelId: string): Promise<number> {
 }
 
 export default function App() {
-  const [phase, setPhase] = useState<Phase>('detecting');
+  const [phase, setPhase] = useState<Phase>('unloaded');
   const [modeChoice, setModeChoice] = useState<BackendModeChoice>('auto');
   const [gpuInfo, setGpuInfo] = useState<{ supported: boolean; error?: string } | null>(null);
   const [modelId, setModelId] = useState<string>(defaultModelForMode('cpu'));
@@ -97,28 +96,46 @@ export default function App() {
   const runtimeRef = useRef<AIRuntime | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Lazy-init the runtime once on mount
+  // Local inference is initialized only when local mode is selected.
   useEffect(() => {
+    if (aiMode === 'remote') {
+      runtimeRef.current?.terminate();
+      runtimeRef.current = null;
+      setLoadedMode(null);
+      setPhase('unloaded');
+      setErrorMessage(null);
+      setMessages([]);
+      return;
+    }
     runtimeRef.current = new AIRuntime();
     return () => {
       runtimeRef.current?.terminate();
       runtimeRef.current = null;
     };
-  }, []);
+  }, [aiMode]);
 
-  // GPU detection on mount
+  // GPU detection is a local-mode concern; remote mode never probes it.
   useEffect(() => {
+    if (aiMode === 'remote') {
+      setGpuInfo(null);
+      setPhase('unloaded');
+      return;
+    }
     let cancelled = false;
-    (async () => {
-      const info = await detectWebGPU();
+    setPhase('detecting');
+    void detectWebGPU().then((info) => {
       if (cancelled) return;
       setGpuInfo({ supported: info.supported, error: info.error });
-      setPhase(info.supported ? 'unloaded' : 'unloaded');
-    })();
+      setPhase('unloaded');
+    }).catch((error) => {
+      if (cancelled) return;
+      setGpuInfo({ supported: false, error: error instanceof Error ? error.message : String(error) });
+      setPhase('unloaded');
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [aiMode]);
 
   // The popup opens this page with #preferences. The section is mounted after
   // the initial HTML, so scroll once React has rendered it (and after detection).
@@ -134,22 +151,23 @@ export default function App() {
 
   // When the model choice changes due to a mode change, reset the model to the mode default
   useEffect(() => {
+    if (aiMode === 'remote') return;
     if (!modelChoices.find((m) => m.id === modelId)) {
       setModelId(defaultModelForMode(effectiveMode));
     }
-  }, [effectiveMode, modelId, modelChoices]);
+  }, [aiMode, effectiveMode, modelId, modelChoices]);
 
   // Refresh the cached-model indicator when the model changes
   useEffect(() => {
+    if (aiMode === 'remote') return;
     let cancelled = false;
-    (async () => {
-      const state = await getModelCacheStatus(modelId);
+    void getModelCacheStatus(modelId).then((state) => {
       if (!cancelled) setCacheState(state);
-    })();
+    });
     return () => {
       cancelled = true;
     };
-  }, [modelId]);
+  }, [aiMode, modelId]);
 
   // Auto-scroll chat
   useEffect(() => {
@@ -159,7 +177,7 @@ export default function App() {
   const selectedLabel = getModelDef(effectiveMode, modelId) ?? getModelDef('cpu', modelId);
 
   const loadModel = useCallback(async () => {
-    if (!runtimeRef.current) return;
+    if (aiMode === 'remote' || !runtimeRef.current) return;
     setErrorMessage(null);
     setPhase('loading');
     setProgress(0);
@@ -185,19 +203,21 @@ export default function App() {
     } finally {
       runtimeRef.current.setProgressListener(null);
     }
-  }, [modeChoice, modelId]);
+  }, [aiMode, modeChoice, modelId]);
 
   const unloadModel = useCallback(async () => {
+    if (aiMode === 'remote') return;
     await runtimeRef.current?.unload();
     setLoadedMode(null);
     setMessages([]);
     setPhase('unloaded');
     setProgress(0);
     setProgressText('');
-  }, []);
+  }, [aiMode]);
 
 
   const deleteModel = useCallback(async () => {
+    if (aiMode === 'remote') return;
     setIsDeleting(true);
     setErrorMessage(null);
     try {
@@ -210,11 +230,11 @@ export default function App() {
     } finally {
       setIsDeleting(false);
     }
-  }, [modelId, unloadModel]);
+  }, [aiMode, modelId, unloadModel]);
 
   const sendMessage = useCallback(async () => {
     const text = input.trim();
-    if (!text || isGenerating || (aiMode === 'local' && (!runtimeRef.current || phase !== 'loaded'))) return;
+    if (!text || isGenerating || !runtimeRef.current || phase !== 'loaded') return;
 
     setInput('');
     setIsGenerating(true);
@@ -228,20 +248,18 @@ export default function App() {
         { role: 'system' as const, content: 'You are a helpful, concise assistant that explains concepts clearly.' },
         ...nextMessages.map((m) => ({ role: m.role, content: m.content })),
       ];
-      const fullText = aiMode === 'remote'
-        ? await requestBackendChat(chatMessages, 512)
-        : await runtimeRef.current!.generate(
-          chatMessages,
-          (token) => {
-            setMessages((prev) => {
-              const next = [...prev];
-              const last = next[next.length - 1];
-              next[next.length - 1] = { role: 'assistant', content: last.content + token };
-              return next;
-            });
-          },
-          { maxTokens: 512 },
-        );
+      const fullText = await runtimeRef.current.generate(
+        chatMessages,
+        (token) => {
+          setMessages((prev) => {
+            const next = [...prev];
+            const last = next[next.length - 1];
+            next[next.length - 1] = { role: 'assistant', content: last.content + token };
+            return next;
+          });
+        },
+        { maxTokens: 512 },
+      );
       if (!fullText) {
         setMessages((prev) => {
           const next = [...prev];
@@ -262,13 +280,13 @@ export default function App() {
     } finally {
       setIsGenerating(false);
     }
-  }, [input, isGenerating, phase, messages, aiMode]);
+  }, [input, isGenerating, phase, messages]);
 
   const isLoading = phase === 'loading';
   const isLoaded = phase === 'loaded';
 
   // Spinner if detection is still running
-  if (phase === 'detecting') {
+  if (aiMode === 'local' && phase === 'detecting') {
     return (
       <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <Box sx={{ textAlign: 'center' }}>
@@ -284,12 +302,16 @@ export default function App() {
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 3, py: 2, borderBottom: '1px solid #e5e7eb', backgroundColor: '#fff', flexWrap: 'wrap' }}>
         <Typography variant="h6" sx={{ fontWeight: 700 }}>🎓 {t('title')} — AI assistant</Typography>
-        <Chip
-          size="small"
-          label={loadedMode ? `${loadedMode.toUpperCase()} active` : gpuInfo?.supported ? 'GPU detected' : 'CPU mode'}
-          color={loadedMode === 'gpu' ? 'success' : loadedMode === 'cpu' ? 'info' : gpuInfo?.supported ? 'success' : 'default'}
-          variant="outlined"
-        />
+        {aiMode === 'local' ? (
+          <Chip
+            size="small"
+            label={loadedMode ? `${loadedMode.toUpperCase()} active` : gpuInfo?.supported ? 'GPU detected' : 'CPU mode'}
+            color={loadedMode === 'gpu' ? 'success' : loadedMode === 'cpu' ? 'info' : gpuInfo?.supported ? 'success' : 'default'}
+            variant="outlined"
+          />
+        ) : (
+          <Chip size="small" label="Remote" color="info" variant="outlined" />
+        )}
         <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
           {aiMode === 'local' ? 'Runs locally — nothing is sent anywhere' : 'Remote AI — uses your registered API key'}
         </Typography>
@@ -300,7 +322,8 @@ export default function App() {
       </Box>
 
       <Box sx={{ flex: 1, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 2, p: 3, minHeight: 0, overflow: 'auto' }}>
-        {/* Model panel */}
+        {/* Local model panel is never rendered in remote mode. */}
+        {aiMode === 'local' && (
         <Paper sx={{ p: 2.5, flex: { md: '0 0 360px' }, display: 'flex', flexDirection: 'column', gap: 2, alignSelf: 'flex-start' }}>
           <Typography variant="h6">Execution</Typography>
 
@@ -391,9 +414,17 @@ export default function App() {
             <Alert severity="error" sx={{ fontSize: 13 }}>{errorMessage}</Alert>
           )}
         </Paper>
+        )}
 
-        {/* Chat panel */}
-        <Paper sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {/* Chat is available only in local mode. */}
+        {aiMode === 'local' && (
+        <Paper
+          aria-label="Local AI chat"
+          sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+        >
+          <Typography variant="subtitle1" sx={{ px: 3, pt: 2, fontWeight: 700 }}>
+            Local AI chat
+          </Typography>
           <Box ref={listRef} sx={{ flex: 1, overflowY: 'auto', px: 3, py: 2, display: 'flex', flexDirection: 'column', gap: 2, minHeight: 0 }}>
             {messages.length === 0 && (
               <Typography color="text.secondary" variant="body2" sx={{ textAlign: 'center', mt: 6 }}>
@@ -432,18 +463,19 @@ export default function App() {
             <TextField
               fullWidth
               size="small"
-              placeholder={aiMode === 'remote' ? 'Ask something…' : isLoaded ? 'Ask something…' : 'Load the model first'}
+              placeholder={isLoaded ? 'Ask something…' : 'Load the model first'}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              disabled={aiMode === 'local' && (!isLoaded || isGenerating)}
+              disabled={!isLoaded || isGenerating}
               variant="outlined"
               slotProps={{ input: { endAdornment: isGenerating ? <InputAdornment position="end"><CircularProgress size={16} /></InputAdornment> : undefined } }}
             />
-            <Button variant="contained" type="submit" disabled={!input.trim() || isGenerating || (aiMode === 'local' && !isLoaded)}>
+            <Button variant="contained" type="submit" disabled={!input.trim() || isGenerating || !isLoaded}>
               Send
             </Button>
           </Box>
         </Paper>
+        )}
       </Box>
 
       {phase === 'error' && errorMessage && (

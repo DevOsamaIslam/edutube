@@ -23,6 +23,7 @@ import {
   type Preferences,
 } from '../services/PreferencesService';
 import { registerExtensionUser } from '../services/InstallationService';
+import CreditsPanel from './CreditsPanel';
 import { translate, type InterfaceKey } from '../i18n';
 
 interface PreferencesPanelProps {
@@ -184,6 +185,7 @@ export function PreferencesPanel({ onPreferencesChange }: PreferencesPanelProps)
           {message === 'saved' ? t('preferencesSaved') : t('preferencesError')}
         </Alert>
       )}
+      <CreditsPanel apiKey={preferences.apiKey} />
     </Paper>
   );
 }

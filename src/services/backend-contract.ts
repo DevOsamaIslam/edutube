@@ -13,6 +13,7 @@ export interface QuotaInfo {
   remaining: number;
   limit: number;
   resetAt: string;
+  credits?: number;
 }
 
 export interface BackendRegisterRequest {

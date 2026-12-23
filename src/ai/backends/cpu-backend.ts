@@ -22,8 +22,8 @@ export async function loadCpuBackend(
   // Configure the ONNX runtime to use the locally emitted assets, not the
   // default CDN paths. The CDN path triggers a blob: import that the
   // extension CSP blocks.
-  const wasmUrl = new URL('./assets/ort-wasm-simd-threaded.asyncify.ac1bbd7f.wasm', import.meta.url).href;
-  const mjsUrl = new URL('./assets/ort.webgpu.bundle.min.081acdba.mjs', import.meta.url).href;
+  const wasmUrl = new URL('../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm', import.meta.url).href;
+  const mjsUrl = new URL('../../../node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs', import.meta.url).href;
   // Disable the wasm pre-load path entirely — it wraps the local .mjs factory
   // in a blob: URL, which the extension CSP blocks. With useWasmCache off, the
   // local assets are fetched directly and imported as-is.

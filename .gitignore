@@ -3,4 +3,9 @@ dist
 
 # Extension.js local session state
 .extension-js
-server/
+# Keep backend source and configuration in the project, but never runtime state.
+server/node_modules/
+server/dist/
+server/.env
+server/.env.*
+!server/.env.example

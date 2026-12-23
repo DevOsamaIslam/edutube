@@ -3,6 +3,7 @@ import type { QuizResponse } from './backend-contract';
 import type { LanguageCode } from './PreferencesService';
 
 let runtimePromise: Promise<import('../ai/ai-runtime').AIRuntime> | undefined;
+let loadPromise: Promise<void> | undefined;
 let loaded = false;
 
 function parseJson(text: string): QuizResponse {
@@ -36,10 +37,18 @@ export async function generateLocalQuiz(
   ]);
   const runtime = await getRuntime();
   if (!loaded) {
-    const gpu = await AIRuntime.detectWebGPU();
-    const mode = gpu.supported ? 'gpu' : 'cpu';
-    await runtime.load(mode, defaultModelForMode(mode));
-    loaded = true;
+    if (!loadPromise) {
+      loadPromise = (async () => {
+        const gpu = await AIRuntime.detectWebGPU();
+        const mode = gpu.supported ? 'gpu' : 'cpu';
+        await runtime.load(mode, defaultModelForMode(mode));
+        loaded = true;
+      })().catch((error) => {
+        loadPromise = undefined;
+        throw error;
+      });
+    }
+    await loadPromise;
   }
   const text = await runtime.generate([
     {

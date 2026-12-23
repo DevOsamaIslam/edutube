@@ -13,6 +13,7 @@ const RegistrationResponseSchema = z.object({
     remaining: z.number().int().min(0),
     limit: z.number().int().positive(),
     resetAt: z.string(),
+    credits: z.number().int().nonnegative().optional(),
   }),
 });
 
@@ -100,6 +101,7 @@ export async function fetchQuota(apiKey: string): Promise<QuotaInfo> {
     remaining: z.number().int().min(0),
     limit: z.number().int().positive(),
     resetAt: z.string(),
+    credits: z.number().int().nonnegative().optional(),
   }).safeParse(data.quota);
   if (!parsed.success) throw new Error('The backend returned an invalid quota');
   return parsed.data;
