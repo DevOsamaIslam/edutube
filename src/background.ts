@@ -41,7 +41,7 @@ function ensureRegistration(): Promise<RegistrationResult> {
 async function apiKey(): Promise<string> {
   await ensureRegistration();
   const key = (await getPreferences()).apiKey;
-  if (!key) throw new Error('No API key is registered. Reinstall or open Preferences to add one.');
+  if (!key) throw new Error('No API key is registered. Reinstall or open Settings to add one.');
   return key;
 }
 
@@ -85,7 +85,7 @@ async function handleChat(request: BackendChatRequest): Promise<BackendChatRespo
       return {
         ok: false,
         error: response.status === 401
-          ? 'The backend rejected this API key. Check it in Preferences.'
+          ? 'The backend rejected this API key. Check it in Settings.'
           : `Backend request failed (${response.status})`,
       };
     }
@@ -134,7 +134,7 @@ async function handleQuiz(request: BackendQuizRequest): Promise<BackendQuizRespo
       return {
         ok: false,
         error: response.status === 401
-          ? 'The backend rejected this API key. Check it in Preferences.'
+          ? 'The backend rejected this API key. Check it in Settings.'
           : response.status === 429 && quota
             ? `Daily quiz quota reached. ${quota.remaining}/${quota.limit} remaining.`
             : `Backend quiz request failed (${response.status})`,

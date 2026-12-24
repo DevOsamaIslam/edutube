@@ -46,6 +46,8 @@ export function PreferencesPanel({ onPreferencesChange }: PreferencesPanelProps)
     setApiKeyInput(next.apiKey);
     document.documentElement.lang = next.interfaceLanguage;
     document.documentElement.dir = next.interfaceLanguage === 'he' ? 'rtl' : 'ltr';
+    document.documentElement.dataset.theme = next.darkMode ? 'dark' : 'light';
+    document.documentElement.style.colorScheme = next.darkMode ? 'dark' : 'light';
     callbackRef.current?.(next);
   };
 
@@ -65,7 +67,7 @@ export function PreferencesPanel({ onPreferencesChange }: PreferencesPanelProps)
 
   const t = (key: InterfaceKey) => translate(preferences.interfaceLanguage, key);
 
-  const changePreference = async <K extends 'quizLanguage' | 'interfaceLanguage' | 'aiMode'>(key: K, value: Preferences[K]) => {
+  const changePreference = async <K extends 'quizLanguage' | 'interfaceLanguage' | 'aiMode' | 'darkMode'>(key: K, value: Preferences[K]) => {
     if (saving) return;
     const next = { ...preferences, [key]: value };
     setPreferences(next);
@@ -107,14 +109,14 @@ export function PreferencesPanel({ onPreferencesChange }: PreferencesPanelProps)
 
   return (
     <Paper
-      id="preferences"
+      id="settings"
       component="section"
-      aria-labelledby="preferences-heading"
+      aria-labelledby="settings-heading"
       variant="outlined"
       sx={{ p: 2.5, display: 'flex', flexDirection: 'column', gap: 2 }}
     >
       <Box>
-        <Typography id="preferences-heading" variant="h6">{t('preferences')}</Typography>
+        <Typography id="settings-heading" variant="h6">{t('preferences')}</Typography>
         <Typography variant="body2" color="text.secondary">{t('preferencesDescription')}</Typography>
       </Box>
       <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
@@ -147,6 +149,14 @@ export function PreferencesPanel({ onPreferencesChange }: PreferencesPanelProps)
           </Select>
         </FormControl>
       </Box>
+      <FormControlLabel
+        control={<Switch
+          checked={preferences.darkMode}
+          disabled={saving}
+          onChange={(event) => void changePreference('darkMode', event.target.checked)}
+        />}
+        label={t('darkMode')}
+      />
       <FormControlLabel
         control={<Switch
           checked={preferences.aiMode === 'remote'}

@@ -18,6 +18,7 @@ export const PreferencesSchema = z.object({
   quizLanguage: z.enum(LANGUAGE_CODES),
   interfaceLanguage: z.enum(LANGUAGE_CODES),
   aiMode: z.enum(AI_MODES),
+  darkMode: z.boolean(),
   apiKey: z.string().max(512),
 });
 
@@ -27,6 +28,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   quizLanguage: 'en',
   interfaceLanguage: 'en',
   aiMode: 'remote',
+  darkMode: false,
   apiKey: '',
 };
 

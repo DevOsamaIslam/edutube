@@ -134,24 +134,6 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
     }
   };
 
-  const startListening = async () => {
-    if (!apiKey || busy) return;
-    setBusy(true);
-    setError('');
-    setNotice('');
-    setPaymentNotice(null);
-    try {
-      const next = await createSolPaymentSession(apiKey);
-      setSession(next);
-      setNotice('Listening for any SOL amount. Use the memo or leave it empty when exactly one session is active.');
-      await refresh();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not start payment listener');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const cancel = async () => {
     if (!session || busy) return;
     setBusy(true);
@@ -169,7 +151,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
   };
 
   return (
-    <Box id="credits" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, borderTop: '1px solid #e5e7eb', pt: 2 }}>
+    <Box id="credits" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, borderTop: '1px solid', borderColor: 'divider', pt: 2 }}>
       <Typography variant="subtitle1">SOL credits</Typography>
       <Typography variant="body2" color="text.secondary">
         1 SOL = 1,000 credits. Credits are added after a finalized Solana payment.
@@ -196,13 +178,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
               sx={{ width: 180 }}
             />
             <Button variant="contained" onClick={() => void create()} disabled={busy || !validCredits}>
-              {busy ? 'Working…' : 'Create payment & listen'}
-            </Button>
-            <Button variant="outlined" onClick={() => void startListening()} disabled={busy}>
-              Start listening
-            </Button>
-            <Button variant="outlined" onClick={() => void refresh()} disabled={busy}>
-              Refresh
+              {busy ? 'Working…' : 'Create payment'}
             </Button>
           </Box>
           <Typography variant="body2" color="text.secondary">

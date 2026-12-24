@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { openCredits, openPreferences } from './ai-launcher';
+import { openSettings } from './ai-launcher';
 
 const create = vi.fn();
 const getURL = vi.fn((path: string) => `chrome-extension://test/${path}`);
@@ -14,15 +14,9 @@ beforeEach(() => {
 });
 
 describe('extension section launcher', () => {
-  it('opens the preferences section', async () => {
-    await openPreferences();
-    expect(getURL).toHaveBeenCalledWith('options/index.html#preferences');
-    expect(create).toHaveBeenCalledWith({ url: 'chrome-extension://test/options/index.html#preferences' });
-  });
-
-  it('opens the SOL credits section directly', async () => {
-    await openCredits();
-    expect(getURL).toHaveBeenCalledWith('options/index.html#credits');
-    expect(create).toHaveBeenCalledWith({ url: 'chrome-extension://test/options/index.html#credits' });
+  it('opens the settings section', async () => {
+    await openSettings();
+    expect(getURL).toHaveBeenCalledWith('options/index.html#settings');
+    expect(create).toHaveBeenCalledWith({ url: 'chrome-extension://test/options/index.html#settings' });
   });
 });

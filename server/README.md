@@ -24,7 +24,7 @@ The installation cookie lasts one year. The extension also writes it through the
 
 ## SOL payments
 
-The extension preferences panel can create a fixed-amount purchase session or a listen-only session. The server listens for native SOL transfers to `SOL_PAYMENT_ADDRESS` and credits **1,000 credits per SOL** after the transaction reaches finalized commitment. Fractional credits are rounded down; for example, 1.5 million lamports (0.0015 SOL) credits one credit.
+The extension settings panel can create a fixed-amount purchase session, which starts listening automatically. The server listens for native SOL transfers to `SOL_PAYMENT_ADDRESS` and credits **1,000 credits per SOL** after the transaction reaches finalized commitment. Fractional credits are rounded down; for example, 1.5 million lamports (0.0015 SOL) credits one credit.
 
 - `GET /api/payments/sol/config` returns the public recipient and conversion rate.
 - `GET /api/credits` returns the authenticated user's credit balance.

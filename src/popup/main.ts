@@ -1,4 +1,4 @@
-import { openCredits, openPreferences } from './ai-launcher';
+import { openSettings } from './ai-launcher';
 import { getActiveChannel } from './channel';
 import { interpolate, translate, type InterfaceKey } from '../i18n';
 import { requestBackendQuota } from '../services/BackendService';
@@ -6,6 +6,7 @@ import { BACKEND_QUOTA_UPDATED_MESSAGE, type QuotaInfo } from '../services/backe
 import {
   DEFAULT_PREFERENCES,
   getPreferences,
+  savePreferences,
   subscribeToPreferences,
   type LanguageCode,
 } from '../services/PreferencesService';
@@ -42,6 +43,20 @@ function applyLanguage() {
   });
 }
 
+function applyTheme() {
+  const theme = currentPreferences.darkMode ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+
+function renderThemeToggle() {
+  const toggle = element<HTMLButtonElement>('toggle-dark-mode');
+  const label = currentPreferences.darkMode ? t('lightMode') : t('darkMode');
+  toggle.setAttribute('aria-label', label);
+  toggle.setAttribute('title', label);
+  toggle.setAttribute('aria-pressed', String(currentPreferences.darkMode));
+}
+
 function showError(error: unknown) {
   statusMessage = error instanceof WatchlistLimitError
     ? t('limitReached')
@@ -49,19 +64,24 @@ function showError(error: unknown) {
 }
 
 function renderQuota() {
-  const node = element('quota');
+  const value = element('quota-value');
+  const detail = element('quota');
   if (currentPreferences.aiMode === 'local') {
-    node.textContent = t('localAi');
-  } else if (!currentPreferences.apiKey) {
-    node.textContent = t('quotaUnavailable');
+    value.textContent = t('localAiBadge');
+    detail.textContent = t('localAi');
+  } else if (!currentPreferences.apiKey || quotaError) {
+    value.textContent = '—';
+    detail.textContent = t('quotaUnavailable');
   } else if (quota) {
-    node.textContent = interpolate(interfaceLanguage, 'quotaValue', {
+    value.textContent = `${quota.remaining}/${quota.limit}`;
+    detail.textContent = interpolate(interfaceLanguage, 'quotaValue', {
       remaining: quota.remaining,
       limit: quota.limit,
       resetAt: new Date(quota.resetAt).toLocaleString(),
     });
   } else {
-    node.textContent = quotaError ? t('quotaUnavailable') : 'Loading quota…';
+    value.textContent = '…';
+    detail.textContent = 'Loading quota…';
   }
 }
 
@@ -84,6 +104,7 @@ async function refreshQuota() {
 
 function render() {
   renderQuota();
+  renderThemeToggle();
   const added = isChannelInWatchlist(channels, currentChannel);
   const atLimit = currentChannel !== null && !added && channels.length >= MAX_WATCHLIST_CHANNELS;
   element('watchlist-count').textContent = interpolate(interfaceLanguage, 'guestLimit', {
@@ -104,6 +125,7 @@ function render() {
       : interpolate(interfaceLanguage, 'addPrompt', { channel: currentChannel.name });
     toggle.hidden = false;
     toggle.textContent = added ? t('removeChannel') : t('addChannel');
+    toggle.classList.toggle('danger', added);
     toggle.disabled = busy || atLimit;
   }
 
@@ -118,6 +140,7 @@ function render() {
     link.rel = 'noopener noreferrer';
     const remove = document.createElement('button');
     remove.type = 'button';
+    remove.className = 'danger';
     remove.textContent = t('remove');
     remove.setAttribute('aria-label', `${t('remove')} ${channel.name}`);
     remove.disabled = busy;
@@ -161,9 +184,23 @@ async function toggleChannel() {
   }
 }
 
+async function toggleDarkMode() {
+  try {
+    currentPreferences = await savePreferences({
+      ...currentPreferences,
+      darkMode: !currentPreferences.darkMode,
+    });
+    statusMessage = '';
+  } catch {
+    statusMessage = t('storageError');
+  }
+  applyTheme();
+  render();
+}
+
 async function initPopup() {
-  element('open-credits').addEventListener('click', () => void openCredits());
-  element('open-preferences').addEventListener('click', () => void openPreferences());
+  element('open-settings').addEventListener('click', () => void openSettings());
+  element('toggle-dark-mode').addEventListener('click', () => void toggleDarkMode());
   element('toggle-channel').addEventListener('click', () => void toggleChannel());
   subscribeToWatchlist((next) => {
     channels = next;
@@ -173,6 +210,7 @@ async function initPopup() {
     currentPreferences = preferences;
     interfaceLanguage = preferences.interfaceLanguage;
     applyLanguage();
+    applyTheme();
     render();
     void refreshQuota();
   });
@@ -196,6 +234,7 @@ async function initPopup() {
   channels = storedChannels;
   currentChannel = activeChannel;
   applyLanguage();
+  applyTheme();
   render();
   await refreshQuota();
 }

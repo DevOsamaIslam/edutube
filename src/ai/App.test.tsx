@@ -36,16 +36,19 @@ vi.mock('./ai-runtime', () => ({
 vi.mock('../components/PreferencesPanel', () => ({
   default: ({ onPreferencesChange }: {
     onPreferencesChange?: (preferences: {
-      quizLanguage: 'en'; interfaceLanguage: 'en'; aiMode: 'local' | 'remote'; apiKey: string;
+      quizLanguage: 'en'; interfaceLanguage: 'en'; aiMode: 'local' | 'remote'; darkMode: boolean; apiKey: string;
     }) => void;
   }) => (
     <div>
       <button onClick={() => onPreferencesChange?.({
-        quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'local', apiKey: '',
+        quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'local', darkMode: false, apiKey: '',
       })}>Choose local</button>
       <button onClick={() => onPreferencesChange?.({
-        quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'remote', apiKey: 'key',
+        quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'remote', darkMode: false, apiKey: 'key',
       })}>Choose remote</button>
+      <button onClick={() => onPreferencesChange?.({
+        quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'remote', darkMode: true, apiKey: 'key',
+      })}>Use dark remote settings</button>
     </div>
   ),
 }));
@@ -57,6 +60,8 @@ beforeEach(() => {
   mocks.runtimeConstruct.mockClear();
   mocks.runtimeTerminate.mockClear();
   cachesKeys.mockClear();
+  document.documentElement.dataset.theme = 'light';
+  document.documentElement.style.colorScheme = 'light';
   vi.stubGlobal('caches', { keys: cachesKeys });
 });
 
@@ -70,16 +75,17 @@ describe('AI mode interface', () => {
     render(<App />);
 
     expect(await screen.findByText('Choose local')).toBeInTheDocument();
+    expect(screen.getByText('Remote')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Youtube Educator logo' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByText('Local AI chat')).not.toBeInTheDocument();
     expect(screen.queryByText('Execution')).not.toBeInTheDocument();
-    expect(screen.queryByText(/GPU|CPU|Download & load|Pick a model|Checking GPU/)).not.toBeInTheDocument();
     expect(mocks.detectWebGPU).not.toHaveBeenCalled();
     expect(mocks.runtimeConstruct).not.toHaveBeenCalled();
     expect(cachesKeys).not.toHaveBeenCalled();
   });
 
-  it('initializes local inference only after switching to local mode', async () => {
+  it('switches between local and remote AI using the preference toggle', async () => {
     render(<App />);
     fireEvent.click(await screen.findByText('Choose local'));
 
@@ -93,10 +99,11 @@ describe('AI mode interface', () => {
     await waitFor(() => expect(screen.queryByText('Execution')).not.toBeInTheDocument());
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByText('Local AI chat')).not.toBeInTheDocument();
+    expect(screen.getByText('Remote')).toBeInTheDocument();
     expect(mocks.runtimeTerminate).toHaveBeenCalled();
   });
 
-  it('keeps preferences visible while GPU detection is pending', async () => {
+  it('keeps settings visible while GPU detection is pending', async () => {
     let finishDetection!: (value: { supported: boolean }) => void;
     mocks.detectWebGPU.mockReturnValue(new Promise((resolve) => {
       finishDetection = resolve;
@@ -109,5 +116,15 @@ describe('AI mode interface', () => {
 
     finishDetection({ supported: false });
     await waitFor(() => expect(screen.queryByText('Checking GPU support…')).not.toBeInTheDocument());
+  });
+
+  it('applies dark mode without changing the selected AI mode', async () => {
+    render(<App />);
+    fireEvent.click(await screen.findByText('Use dark remote settings'));
+
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(screen.getByText('Remote')).toBeInTheDocument();
+    expect(screen.queryByText('Execution')).not.toBeInTheDocument();
   });
 });

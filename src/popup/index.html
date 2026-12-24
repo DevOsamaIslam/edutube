@@ -3,45 +3,86 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Youtube Educator — Experimental</title>
+    <title>Youtube Educator — Local AI</title>
     <style>
+      :root {
+        color-scheme: light;
+        --background: #f7f5ff; --text: #140779; --muted: #6a25fa; --accent: #c30324;
+        --border: #e7e7fc; --primary: #6a25fa; --primary-hover: #591199; --on-primary: #fff;
+        --secondary-bg: #e7e7fc; --secondary-text: #591199; --secondary-hover: #d9d0fb;
+        --link: #6a25fa; --danger: #c30324; --danger-hover: #de010f; --on-danger: #fff; --warning: #f9a825;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+        --background: #140779; --text: #f2f2fd; --muted: #a496d1; --accent: #f14254;
+        --border: #591199; --primary: #a496d1; --primary-hover: #c4b5fd; --on-primary: #140779;
+        --secondary-bg: #241057; --secondary-text: #e7e7fc; --secondary-hover: #3b1b78;
+        --link: #c4b5fd; --danger: #f14254; --danger-hover: #f71638; --on-danger: #140779; --warning: #f9a825;
+      }
       * { box-sizing: border-box; }
-      body { margin: 0; padding: 16px; font-family: -apple-system, system-ui, sans-serif; width: 340px; background: #fff; color: #202124; }
-      h1 { font-size: 17px; margin: 0 0 4px; }
+      body { margin: 0; padding: 16px; font-family: -apple-system, system-ui, sans-serif; width: 340px; background: var(--background); color: var(--text); }
+      h1 { font-size: 17px; margin: 0 0 4px; color: var(--accent); }
       h2 { font-size: 14px; margin: 0; }
-      p { font-size: 12px; color: #5f6368; margin: 0 0 12px; line-height: 1.4; }
-      button { padding: 9px 11px; font-size: 13px; font-weight: 600; border: none; border-radius: 7px; background: #1976d2; color: #fff; cursor: pointer; }
-      button:hover { background: #1565c0; }
+      .popup-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+      .popup-logo { display: block; width: 48px; height: 48px; object-fit: contain; flex-shrink: 0; }
+      .popup-heading { flex: 1; min-width: 0; }
+      .popup-heading p { margin: 0; }
+      p { font-size: 12px; color: var(--muted); margin: 0 0 12px; line-height: 1.4; }
+      button { padding: 9px 11px; font-size: 13px; font-weight: 600; border: none; border-radius: 7px; background: var(--primary); color: var(--on-primary); cursor: pointer; }
+      button:hover { background: var(--primary-hover); }
       button:disabled { opacity: .5; cursor: not-allowed; }
-      button.secondary { background: #eef3f8; color: #174a73; }
-      button.secondary:hover { background: #dfeaf3; }
-      .section { border-top: 1px solid #e8eaed; padding-top: 14px; margin-top: 14px; }
+      button.secondary { background: var(--secondary-bg); color: var(--secondary-text); }
+      button.secondary:hover { background: var(--secondary-hover); }
+      .icon-button { width: 36px; height: 36px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .theme-icon { width: 20px; height: 20px; display: block; }
+      .theme-icon-sun { display: none; }
+      #toggle-dark-mode[aria-pressed='true'] .theme-icon-sun { display: block; }
+      #toggle-dark-mode[aria-pressed='true'] .theme-icon-moon { display: none; }
+      button.danger, #watchlist button.danger { background: var(--danger); color: var(--on-danger); }
+      button.danger:hover, #watchlist button.danger:hover { background: var(--danger-hover); }
+      .section { border-top: 1px solid var(--border); padding-top: 14px; margin-top: 14px; }
       .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-      .count { font-size: 11px; color: #5f6368; white-space: nowrap; }
+      .count { font-size: 11px; color: var(--muted); white-space: nowrap; }
+      .quota-card { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--secondary-bg); }
+      .quota-value { color: var(--primary); font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -.5px; }
+      #quota { margin: 6px 0 0; color: var(--text); }
       #current-channel { margin-bottom: 9px; }
       #toggle-channel { width: 100%; margin-bottom: 10px; }
       #watchlist { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 7px; }
-      #watchlist li { display: flex; align-items: center; gap: 7px; padding: 7px 0; border-bottom: 1px solid #f1f3f4; }
-      #watchlist a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #174a73; font-size: 12px; text-decoration: none; }
+      #watchlist li { display: flex; align-items: center; gap: 7px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+      #watchlist a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--link); font-size: 12px; text-decoration: none; }
       #watchlist a:hover { text-decoration: underline; }
-      #watchlist button { flex-shrink: 0; padding: 5px 7px; font-size: 11px; background: #f1f3f4; color: #5f6368; }
-      #watchlist-status { margin: 8px 0 0; color: #a15c00; }
+      #watchlist button { flex-shrink: 0; padding: 5px 7px; font-size: 11px; }
+      #watchlist-status { margin: 8px 0 0; color: var(--warning); }
       .actions { display: grid; gap: 8px; margin-top: 16px; }
+      #open-settings { width: 100%; }
       [hidden] { display: none !important; }
     </style>
   </head>
   <body>
-    <h1 data-i18n="title">Youtube Educator</h1>
-    <p><strong data-i18n="experimental">Experimental</strong></p>
+    <div class="popup-header">
+      <img class="popup-logo" src="/assets/logo.png" alt="Youtube Educator logo" />
+      <div class="popup-heading">
+        <h1 data-i18n="title">Youtube Educator</h1>
+        <p><strong data-i18n="localAiBadge">Local AI</strong></p>
+      </div>
+      <button id="toggle-dark-mode" type="button" class="secondary icon-button" aria-label="Dark mode" title="Dark mode" aria-pressed="false">
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+        </svg>
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" />
+        </svg>
+      </button>
+    </div>
     <p data-i18n="description">Autoplay is disabled on YouTube and the player overlays video questions.</p>
-    <section class="section" aria-labelledby="credits-heading">
-      <h2 id="credits-heading">SOL credits</h2>
-      <p>Purchase credits with SOL in the extension settings.</p>
-      <button id="open-credits" type="button" class="secondary">Buy credits with SOL</button>
-    </section>
     <section class="section" aria-labelledby="quota-heading">
       <h2 id="quota-heading" data-i18n="remoteQuota">Remote AI quiz quota</h2>
-      <p id="quota" role="status" aria-live="polite"></p>
+      <div class="quota-card">
+        <div id="quota-value" class="quota-value" role="status" aria-live="polite"></div>
+        <p id="quota" aria-live="polite"></p>
+      </div>
     </section>
     <section class="section" aria-labelledby="watchlist-heading">
       <div class="section-heading">
@@ -55,7 +96,7 @@
       <p id="watchlist-status" role="status" aria-live="polite"></p>
     </section>
     <div class="actions">
-      <button id="open-preferences" type="button" class="secondary" data-i18n="preferences">Preferences</button>
+      <button id="open-settings" type="button" class="secondary" data-i18n="preferences">Settings</button>
     </div>
     <script type="module" src="./main.ts"></script>
   </body>

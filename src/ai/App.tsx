@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -13,6 +13,9 @@ import {
   MenuItem,
   TextField,
   InputAdornment,
+  createTheme,
+  ThemeProvider,
+  CssBaseline,
 } from '@mui/material';
 import { AIRuntime, formatMB, type BackendModeChoice } from './ai-runtime';
 import { detectWebGPU, getModelDef, modelsForMode, defaultModelForMode } from './backends/registry';
@@ -86,12 +89,58 @@ export default function App() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [interfaceLanguage, setInterfaceLanguage] = useState<LanguageCode>('en');
   const [aiMode, setAiMode] = useState<AiMode>('remote');
+  const [darkMode, setDarkMode] = useState(false);
+  const theme = useMemo(
+    () => createTheme({
+      palette: {
+        mode: darkMode ? 'dark' : 'light',
+        primary: {
+          main: darkMode ? '#a496d1' : '#6a25fa',
+          light: '#a496d1',
+          dark: '#591199',
+          contrastText: darkMode ? '#140779' : '#fff',
+        },
+        secondary: {
+          main: darkMode ? '#f14254' : '#c30324',
+          light: '#f14254',
+          dark: '#8b108b',
+          contrastText: darkMode ? '#140779' : '#fff',
+        },
+        error: { main: darkMode ? '#f14254' : '#c30324' },
+        info: {
+          main: darkMode ? '#a496d1' : '#6a25fa',
+          contrastText: darkMode ? '#140779' : '#fff',
+        },
+        success: {
+          main: darkMode ? '#a496d1' : '#6a25fa',
+          contrastText: darkMode ? '#140779' : '#fff',
+        },
+        warning: { main: '#f9a825' },
+        background: {
+          default: darkMode ? '#140779' : '#f7f5ff',
+          paper: darkMode ? '#241057' : '#fff',
+        },
+        text: {
+          primary: darkMode ? '#f2f2fd' : '#140779',
+          secondary: darkMode ? '#a496d1' : '#6a25fa',
+        },
+        divider: darkMode ? '#591199' : '#e7e7fc',
+      },
+    }),
+    [darkMode],
+  );
 
   const handlePreferencesChange = useCallback((preferences: Preferences) => {
     setInterfaceLanguage(preferences.interfaceLanguage);
     setAiMode(preferences.aiMode);
+    setDarkMode(preferences.darkMode);
   }, []);
   const t = (key: InterfaceKey) => translate(interfaceLanguage, key);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? 'dark' : 'light';
+    document.documentElement.style.colorScheme = darkMode ? 'dark' : 'light';
+  }, [darkMode]);
 
   const runtimeRef = useRef<AIRuntime | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -137,11 +186,11 @@ export default function App() {
     };
   }, [aiMode]);
 
-  // The popup opens this page with #preferences. The section is mounted after
+  // The popup opens this page with #settings. The section is mounted after
   // the initial HTML, so scroll once React has rendered it (and after detection).
   useEffect(() => {
     const sectionId = window.location.hash.slice(1);
-    if (sectionId === 'preferences' || sectionId === 'credits') {
+    if (sectionId === 'settings' || sectionId === 'preferences' || sectionId === 'credits') {
       document.getElementById(sectionId)?.scrollIntoView();
     }
   }, [phase]);
@@ -287,10 +336,18 @@ export default function App() {
   const isLoaded = phase === 'loaded';
 
   return (
-    <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: '#f5f7fa' }}>
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Box sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
       {/* Header */}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 3, py: 2, borderBottom: '1px solid #e5e7eb', backgroundColor: '#fff', flexWrap: 'wrap' }}>
-        <Typography variant="h6" sx={{ fontWeight: 700 }}>🎓 {t('title')} — AI assistant</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 3, py: 2, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', flexWrap: 'wrap' }}>
+        <Box
+          component="img"
+          src="/assets/logo.png"
+          alt="Youtube Educator logo"
+          sx={{ width: 40, height: 40, objectFit: 'contain', flexShrink: 0 }}
+        />
+        <Typography variant="h6" sx={{ fontWeight: 700, color: 'secondary.main' }}>{t('title')} — AI assistant</Typography>
         {aiMode === 'local' ? (
           <Chip
             size="small"
@@ -436,8 +493,8 @@ export default function App() {
                     maxWidth: '85%',
                     p: 1.5,
                     borderRadius: 2,
-                    backgroundColor: msg.role === 'user' ? '#1976d2' : '#eef2f7',
-                    color: msg.role === 'user' ? '#fff' : '#111',
+                    backgroundColor: msg.role === 'user' ? 'primary.main' : 'action.hover',
+                    color: msg.role === 'user' ? 'primary.contrastText' : 'text.primary',
                     whiteSpace: 'pre-wrap',
                     wordBreak: 'break-word',
                     fontSize: 14,
@@ -449,13 +506,13 @@ export default function App() {
               </Box>
             ))}
             {isGenerating && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: '#666' }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
                 <CircularProgress size={16} />
                 <Typography variant="caption">Generating…</Typography>
               </Box>
             )}
           </Box>
-          <Box component="form" onSubmit={(e) => { e.preventDefault(); void sendMessage(); }} sx={{ display: 'flex', gap: 1, p: 2, borderTop: '1px solid #e5e7eb' }}>
+          <Box component="form" onSubmit={(e) => { e.preventDefault(); void sendMessage(); }} sx={{ display: 'flex', gap: 1, p: 2, borderTop: '1px solid', borderColor: 'divider' }}>
             <TextField
               fullWidth
               size="small"
@@ -475,10 +532,11 @@ export default function App() {
       </Box>
 
       {phase === 'error' && errorMessage && (
-        <Box sx={{ px: 3, py: 1.5, borderTop: '1px solid #fee2e2', backgroundColor: '#fff5f5' }}>
+        <Box sx={{ px: 3, py: 1.5, borderTop: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
           <Alert severity="error" sx={{ fontSize: 13 }}>{errorMessage}</Alert>
         </Box>
       )}
-    </Box>
+      </Box>
+    </ThemeProvider>
   );
 }

@@ -6,7 +6,8 @@ export type InterfaceKey =
   | 'removeChannel' | 'remove' | 'limitReached' | 'openAi' | 'preferences'
   | 'quizLanguage' | 'interfaceLanguage' | 'preferencesDescription'
   | 'preferencesSaved' | 'preferencesError' | 'channelNotAvailable' | 'storageError'
-  | 'experimental' | 'remoteQuota' | 'quotaValue' | 'quotaUnavailable' | 'localAi';
+  | 'remoteQuota' | 'quotaValue' | 'quotaUnavailable' | 'localAi' | 'localAiBadge'
+  | 'darkMode' | 'lightMode';
 
 const english: Record<InterfaceKey, string> = {
   title: 'Youtube Educator',
@@ -22,19 +23,21 @@ const english: Record<InterfaceKey, string> = {
   remove: 'Remove',
   limitReached: 'Guest limit reached (10 channels). Remove a channel to add another.',
   openAi: 'Open AI interface',
-  preferences: 'Preferences',
+  preferences: 'Settings',
   quizLanguage: 'Quiz language',
   interfaceLanguage: 'Interface language',
-  preferencesDescription: 'Choose the language used for quizzes and for the extension interface.',
-  preferencesSaved: 'Preferences saved.',
-  preferencesError: 'Could not save preferences. Please try again.',
+  preferencesDescription: 'Choose quiz and interface languages, appearance, and AI options.',
+  preferencesSaved: 'Settings saved.',
+  preferencesError: 'Could not save settings. Please try again.',
   channelNotAvailable: 'Channel information is not available on this page.',
   storageError: 'Could not update the watchlist. Please try again.',
-  experimental: 'Experimental',
   remoteQuota: 'Remote AI quiz quota',
-  quotaValue: '{remaining}/{limit} quizzes remaining · resets {resetAt}',
-  quotaUnavailable: 'Quota unavailable. Check your API key in Preferences.',
+  quotaValue: 'quizzes remaining · resets {resetAt}',
+  quotaUnavailable: 'Quota unavailable. Check your API key in Settings.',
   localAi: 'Local AI · no remote quota used',
+  localAiBadge: 'Local AI',
+  darkMode: 'Dark mode',
+  lightMode: 'Light mode',
 };
 
 const spanish: Partial<Record<InterfaceKey, string>> = {
@@ -50,12 +53,12 @@ const spanish: Partial<Record<InterfaceKey, string>> = {
   remove: 'Quitar',
   limitReached: 'Has alcanzado el límite de 10 canales. Quita uno para añadir otro.',
   openAi: 'Abrir interfaz de IA',
-  preferences: 'Preferencias',
+  preferences: 'Configuración',
   quizLanguage: 'Idioma del cuestionario',
   interfaceLanguage: 'Idioma de la interfaz',
   preferencesDescription: 'Elige el idioma de los cuestionarios y de la interfaz de la extensión.',
-  preferencesSaved: 'Preferencias guardadas.',
-  preferencesError: 'No se pudieron guardar las preferencias. Inténtalo de nuevo.',
+  preferencesSaved: 'Configuración guardada.',
+  preferencesError: 'No se pudo guardar la configuración. Inténtalo de nuevo.',
   channelNotAvailable: 'No hay información del canal en esta página.',
   storageError: 'No se pudo actualizar la lista. Inténtalo de nuevo.',
 };
@@ -73,12 +76,12 @@ const french: Partial<Record<InterfaceKey, string>> = {
   remove: 'Retirer',
   limitReached: 'Limite de 10 chaînes atteinte. Retirez-en une pour en ajouter une autre.',
   openAi: 'Ouvrir l’interface IA',
-  preferences: 'Préférences',
+  preferences: 'Paramètres',
   quizLanguage: 'Langue du questionnaire',
   interfaceLanguage: 'Langue de l’interface',
   preferencesDescription: 'Choisissez la langue des questionnaires et de l’interface de l’extension.',
-  preferencesSaved: 'Préférences enregistrées.',
-  preferencesError: 'Impossible d’enregistrer les préférences. Réessayez.',
+  preferencesSaved: 'Paramètres enregistrés.',
+  preferencesError: 'Impossible d’enregistrer les paramètres. Réessayez.',
   channelNotAvailable: 'Informations sur la chaîne indisponibles sur cette page.',
   storageError: 'Impossible de mettre à jour la liste. Réessayez.',
 };
@@ -119,12 +122,12 @@ const hebrew: Partial<Record<InterfaceKey, string>> = {
   remove: 'הסרה',
   limitReached: 'הגענו למגבלת 10 ערוצים לאורח. הסירו ערוץ כדי להוסיף אחר.',
   openAi: 'פתיחת ממשק הבינה המלאכותית',
-  preferences: 'העדפות',
+  preferences: 'הגדרות',
   quizLanguage: 'שפת החידון',
   interfaceLanguage: 'שפת הממשק',
   preferencesDescription: 'בחרו את השפה לחידונים ולממשק התוסף.',
-  preferencesSaved: 'ההעדפות נשמרו.',
-  preferencesError: 'לא ניתן היה לשמור את ההעדפות. נסו שוב.',
+  preferencesSaved: 'ההגדרות נשמרו.',
+  preferencesError: 'לא ניתן היה לשמור את ההגדרות. נסו שוב.',
   channelNotAvailable: 'מידע על הערוץ אינו זמין בדף זה.',
   storageError: 'לא ניתן היה לעדכן את הרשימה. נסו שוב.',
 };

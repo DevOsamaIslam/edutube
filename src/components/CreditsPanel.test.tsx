@@ -42,6 +42,9 @@ describe('CreditsPanel payment events', () => {
   it('shows found and confirmed messages and updates the total credits', async () => {
     render(<CreditsPanel apiKey="api-key" />);
     await screen.findByText('Balance: 10 credits');
+    expect(screen.getByRole('button', { name: 'Create payment' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start listening' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
     expect(eventHandler).toBeDefined();
 
     act(() => eventHandler?.({

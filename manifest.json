@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Youtube Educator (Experimental)",
+  "name": "Youtube Educator",
   "version": "1.0.0",
-  "description": "Experimental: educates users while watching YouTube videos with local or remote AI quizzes.",
+  "description": "Educates users while watching YouTube videos with a local AI assistant and AI quizzes.",
+  "icons": {
+    "16": "assets/logo.png",
+    "32": "assets/logo.png",
+    "48": "assets/logo.png",
+    "128": "assets/logo.png"
+  },
   "permissions": [
     "storage",
     "tabs",
@@ -22,8 +28,9 @@
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
   "action": {
+    "default_icon": "assets/logo.png",
     "default_popup": "/src/popup/index.html",
-    "default_title": "Youtube Educator (Experimental)"
+    "default_title": "Youtube Educator — Local AI"
   },
   "content_scripts": [
     {

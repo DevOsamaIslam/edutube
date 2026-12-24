@@ -1,6 +1,6 @@
 # Edutube Installation & Setup
 
-> **Experimental backend:** the Express API is TypeScript in `server/`. Run `npm install` and `npm run build` inside `server/`, configure `API_KEY` and `MONGODB_URI` in `server/.env`, then start `dist/server.js` with `server/ecosystem.config.js` using pm2. MongoDB stores user API keys, persistent-cookie identities, and the 10-quiz UTC daily quota. See `server/README.md` for the API and deployment commands.
+> **Backend:** the Express API is TypeScript in `server/`. Run `npm install` and `npm run build` inside `server/`, configure `API_KEY` and `MONGODB_URI` in `server/.env`, then start `dist/server.js` with `server/ecosystem.config.js` using pm2. MongoDB stores user API keys, persistent-cookie identities, and the 10-quiz UTC daily quota. See `server/README.md` for the API and deployment commands.
 
 ## Prerequisites
 
