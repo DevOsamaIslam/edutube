@@ -1,7 +1,7 @@
 {
-  "name": "youtube-educator",
+  "name": "edutube",
   "version": "0.0.1",
-  "description": "Educates users while watching YouTube videos by quizzing them on the content of the video.",
+  "description": "Edutube - learn while you watch. Educates users while watching YouTube videos by quizzing them on the content of the video.",
   "private": true,
   "type": "module",
   "scripts": {

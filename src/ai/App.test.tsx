@@ -82,7 +82,7 @@ describe('AI mode interface', () => {
 
     expect(await screen.findByText('Choose local')).toBeInTheDocument();
     expect(screen.getByText('Remote')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Youtube Educator logo' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Edutube logo' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByText('Local AI chat')).not.toBeInTheDocument();
     expect(screen.queryByText('Execution')).not.toBeInTheDocument();

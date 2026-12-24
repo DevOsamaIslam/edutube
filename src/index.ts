@@ -1,4 +1,4 @@
 export default {
-  name: 'Youtube Educator',
+  name: 'Edutube',
   version: '1.0.0',
 }

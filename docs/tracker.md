@@ -1,7 +1,7 @@
 # Edutube Tracker
 
 ## Overview
-Extension named **Youtube Educator** (Edutube) aims to educate users while watching YouTube videos. Key features:
+Extension named **Edutube - learn while you watch** aims to educate users while watching YouTube videos. Key features:
 - Disable autoplay next if enabled.
 - Listen to YouTube video playback.
 - When video finishes, overlay player screen with several MCP questions (1 question per 3 minutes).

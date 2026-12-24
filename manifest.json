@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Youtube Educator",
+  "name": "Edutube",
   "version": "1.0.0",
-  "description": "Educates users while watching YouTube videos with a local AI assistant and AI quizzes.",
+  "description": "Edutube - learn while you watch. Interactive AI quizzes, a local AI assistant, and channel watchlists for YouTube videos.",
   "icons": {
     "16": "assets/logo.png",
     "32": "assets/logo.png",
@@ -30,7 +30,7 @@
   "action": {
     "default_icon": "assets/logo.png",
     "default_popup": "/src/popup/index.html",
-    "default_title": "Youtube Educator — Local AI"
+    "default_title": "Edutube - learn while you watch"
   },
   "content_scripts": [
     {

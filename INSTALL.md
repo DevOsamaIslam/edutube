@@ -65,7 +65,7 @@ This loads the unpacked extension into the Brave browser using the Asturia profi
 1. Open Brave with the Asturia profile
 2. Navigate to `brave://extensions/`
 3. Enable Developer Mode
-4. Verify "Youtube Educator" appears in the list
+4. Verify "Edutube" appears in the list
 5. Navigate to YouTube and play a video
 6. The overlay should appear after the video finishes (questions every 3 minutes)
 

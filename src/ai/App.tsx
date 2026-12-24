@@ -362,7 +362,7 @@ export default function App() {
         <Box
           component="img"
           src="/assets/logo.png"
-          alt="Youtube Educator logo"
+          alt="Edutube logo"
           sx={{ width: 40, height: 40, objectFit: 'contain', flexShrink: 0 }}
         />
         <Typography variant="h6" sx={{ fontWeight: 700, color: 'secondary.main' }}>{t('title')} — AI assistant</Typography>

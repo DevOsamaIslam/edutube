@@ -7,10 +7,11 @@ export type InterfaceKey =
   | 'quizLanguage' | 'interfaceLanguage' | 'preferencesDescription'
   | 'preferencesSaved' | 'preferencesError' | 'channelNotAvailable' | 'storageError'
   | 'remoteQuota' | 'quotaValue' | 'quotaUnavailable' | 'localAi' | 'localAiBadge'
-  | 'darkMode' | 'lightMode';
+  | 'darkMode' | 'lightMode' | 'tagline';
 
 const english: Record<InterfaceKey, string> = {
-  title: 'Youtube Educator',
+  title: 'Edutube',
+  tagline: 'learn while you watch',
   description: 'Autoplay is disabled on YouTube and the player overlays video questions.',
   watchlist: 'Watchlist',
   guestLimit: 'Guest watchlist · {count}/10 channels',
