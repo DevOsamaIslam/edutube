@@ -10,6 +10,7 @@ import {
   type SolPaymentSession,
 } from '../services/PaymentService';
 import { createPaymentQrDataUrl } from '../services/PaymentQrService';
+import { connectPaymentEvents } from '../services/PaymentEventService';
 
 interface CreditsPanelProps {
   apiKey: string;
@@ -34,6 +35,10 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [paymentNotice, setPaymentNotice] = useState<{
+    severity: 'info' | 'success';
+    text: string;
+  } | null>(null);
 
   const refresh = useCallback(async () => {
     if (!apiKey) {
@@ -60,6 +65,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
     setBalance(null);
     setSession(null);
     setError('');
+    setPaymentNotice(null);
     void fetchSolPaymentConfig().then((next) => {
       if (active) setConfig(next);
     }).catch((cause) => {
@@ -72,6 +78,28 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
       clearInterval(timer);
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!apiKey) return undefined;
+    return connectPaymentEvents(apiKey, (event) => {
+      if (event.type === 'detected') {
+        setNotice('');
+        setPaymentNotice({
+          severity: 'info',
+          text: 'Transaction found. Waiting for blockchain confirmation…',
+        });
+        return;
+      }
+      setBalance(event.totalCredits);
+      setSession(null);
+      setNotice('');
+      setError('');
+      setPaymentNotice({
+        severity: 'success',
+        text: `Payment confirmed. ${event.creditsAdded} ${event.creditsAdded === 1 ? 'credit' : 'credits'} added. Total credits: ${event.totalCredits}.`,
+      });
+    });
+  }, [apiKey]);
 
   useEffect(() => {
     let active = true;
@@ -93,6 +121,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
     setBusy(true);
     setError('');
     setNotice('');
+    setPaymentNotice(null);
     try {
       const next = await createSolPaymentSession(apiKey, credits);
       setSession(next);
@@ -110,6 +139,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
     setBusy(true);
     setError('');
     setNotice('');
+    setPaymentNotice(null);
     try {
       const next = await createSolPaymentSession(apiKey);
       setSession(next);
@@ -129,6 +159,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
     try {
       await cancelSolPaymentSession(apiKey, session.id);
       setSession(null);
+      setPaymentNotice(null);
       setNotice('Payment listener cancelled.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not cancel payment session');
@@ -216,6 +247,7 @@ export function CreditsPanel({ apiKey }: CreditsPanelProps) {
       )}
       {qrError && <Alert severity="error">{qrError}</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
+      {paymentNotice && <Alert severity={paymentNotice.severity}>{paymentNotice.text}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
       <Typography variant="caption" color="text.secondary">
         Purchase sessions require the exact amount and one-time memo. Memo-less payments use the confirmed amount and require exactly one active listen-only session. Never use your API key as a memo.

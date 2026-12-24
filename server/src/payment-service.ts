@@ -42,6 +42,27 @@ interface PaymentAttribution {
   lamports: number;
 }
 
+export type PaymentEvent =
+  | {
+      type: 'detected';
+      apiKey: string;
+      signature: string;
+      sessionId?: string;
+      lamports: number;
+      credits: number;
+    }
+  | {
+      type: 'completed';
+      apiKey: string;
+      signature: string;
+      sessionId?: string;
+      lamports: number;
+      creditsAdded: number;
+      totalCredits: number;
+    };
+
+type PaymentEventListener = (event: PaymentEvent) => void;
+
 function sameAttribution(record: PaymentAttribution, expected: PaymentAttribution): boolean {
   const sameSession = expected.sessionId
     ? record.sessionId?.equals(expected.sessionId) === true
@@ -74,6 +95,8 @@ export class SolanaPaymentService {
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   private operationQueue: Promise<void> = Promise.resolve();
+  private readonly eventListeners = new Set<PaymentEventListener>();
+  private readonly detectedPayments = new Set<string>();
 
   constructor(
     private readonly users: UserStore,
@@ -88,6 +111,34 @@ export class SolanaPaymentService {
 
   get recipient(): string {
     return this.config.recipient;
+  }
+
+  onEvent(listener: PaymentEventListener): () => void {
+    this.eventListeners.add(listener);
+    return () => { this.eventListeners.delete(listener); };
+  }
+
+  private emit(event: PaymentEvent): void {
+    for (const listener of this.eventListeners) {
+      try {
+        listener(event);
+      } catch (error) {
+        this.logError(error);
+      }
+    }
+  }
+
+  private emitDetected(record: PaymentRecord): void {
+    if (this.detectedPayments.has(record.signature)) return;
+    this.detectedPayments.add(record.signature);
+    this.emit({
+      type: 'detected',
+      apiKey: record.apiKey,
+      signature: record.signature,
+      sessionId: record.sessionId?.toString(),
+      lamports: record.lamports,
+      credits: record.credits,
+    });
   }
 
   private async exclusive<T>(operation: () => Promise<T>): Promise<T> {
@@ -225,7 +276,10 @@ export class SolanaPaymentService {
     // Finalize an interrupted payment from its stored attribution, even if its
     // session has since expired or been cancelled.
     const existing = await this.payments.findPayment(signature);
-    if (existing) return this.finalizePayment(existing, payment, transaction.slot);
+    if (existing) {
+      if (existing.status === 'pending') this.emitDetected(existing);
+      return this.finalizePayment(existing, payment, transaction.slot);
+    }
     if (payment.memoParseFailed) return false;
 
     const attribution = await this.attributePayment(
@@ -245,6 +299,7 @@ export class SolanaPaymentService {
     if (!sameAttribution(claimed.record, attribution)) {
       throw new Error(`Conflicting attribution for payment ${signature}`);
     }
+    if (claimed.record.status === 'pending') this.emitDetected(claimed.record);
     return this.finalizePayment(claimed.record, payment, transaction.slot);
   }
 
@@ -295,6 +350,7 @@ export class SolanaPaymentService {
       throw new Error(`Payment data changed for ${record.signature}`);
     }
     if (record.status === 'completed') {
+      this.detectedPayments.delete(record.signature);
       if (record.sessionId) await this.payments.completeSession(record.sessionId, record.signature);
       return false;
     }
@@ -302,6 +358,19 @@ export class SolanaPaymentService {
     const credited = await this.users.creditForPayment(record.apiKey, record.signature, record.credits);
     await this.payments.markPaymentCompleted(record.signature);
     if (record.sessionId) await this.payments.completeSession(record.sessionId, record.signature);
+    this.detectedPayments.delete(record.signature);
+    if (credited) {
+      const user = await this.users.findByApiKey(record.apiKey);
+      this.emit({
+        type: 'completed',
+        apiKey: record.apiKey,
+        signature: record.signature,
+        sessionId: record.sessionId?.toString(),
+        lamports: record.lamports,
+        creditsAdded: record.credits,
+        totalCredits: user.credits ?? 0,
+      });
+    }
     return credited;
   }
 }

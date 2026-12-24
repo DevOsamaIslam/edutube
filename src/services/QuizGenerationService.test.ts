@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { generateQuizQuestions } from './QuizGenerationService';
+import { exactTranscriptQuote, generateQuizQuestions } from './QuizGenerationService';
 import { requestBackendQuiz } from './BackendService';
 import { QUIZ_RESPONSE_SCHEMA } from './backend-contract';
 
@@ -43,9 +43,10 @@ beforeEach(() => {
 
 describe('generateQuizQuestions', () => {
   it('sends the structured request and maps the schema response', async () => {
+    const transcript = 'Science is the topic. Viewers should learn.';
     mockRequest.mockResolvedValue(backendResponse);
 
-    const result = await generateQuizQuestions('Science transcript', 'en', 'video-id');
+    const result = await generateQuizQuestions(transcript, 'en', 'video-id');
 
     expect(result.metadata).toEqual(metadata);
     expect(result.questions).toHaveLength(3);
@@ -53,10 +54,10 @@ describe('generateQuizQuestions', () => {
       id: 'q-video-id-1',
       text: 'What is the topic?',
       correctIndex: 0,
-      evidence: 'The transcript discusses science.',
+      evidence: 'Science is the topic.',
     });
     expect(mockRequest).toHaveBeenCalledWith(
-      'Science transcript',
+      transcript,
       3,
       QUIZ_RESPONSE_SCHEMA,
       'en',
@@ -71,6 +72,33 @@ describe('generateQuizQuestions', () => {
 
     const result = await generateQuizQuestions('Transcript', 'en', 'video-id');
     expect(result.questions[0].correctIndex).toBe(0);
+  });
+
+  it('uses an exact video quote instead of an AI transcript preface', async () => {
+    const transcript = 'Science is the topic. Viewers should learn.';
+    mockRequest.mockResolvedValue({
+      ...backendResponse,
+      questions: [
+        {
+          ...generatedQuestions[0],
+          info: 'The transcript says: "Science is the topic."',
+        },
+        ...generatedQuestions.slice(1),
+      ],
+    });
+
+    const result = await generateQuizQuestions(transcript, 'en', 'video-id');
+
+    expect(result.questions[0].evidence).toBe('Science is the topic.');
+    expect(result.questions[0].evidence).not.toContain('transcript says');
+  });
+
+  it('does not invent evidence when no exact quote exists', () => {
+    expect(exactTranscriptQuote(
+      'Unrelated transcript text.',
+      'The transcript says something false.',
+      'Science',
+    )).toBe('');
   });
 
   it('rejects the wrong number of questions', async () => {

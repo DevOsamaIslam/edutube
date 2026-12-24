@@ -52,9 +52,9 @@ describe('requestOpenRouter model fallback', () => {
     await requestOpenRouter(options);
 
     expect(requestedModels(fetchMock)).toEqual([
-      'z-ai/glm-5.3:free',
-      'nvidia/nemotron-3.5-super-vl:free',
-      'nvidia/nemotron-3.5-super-vl:free',
+      'nvidia/nemotron-3.5-lightning',
+      'deepseek/deepseek-v4.1-flash-1214',
+      'deepseek/deepseek-v4.1-flash-1214',
     ]);
   });
 
@@ -81,9 +81,9 @@ describe('requestOpenRouter model fallback', () => {
     await requestOpenRouter(options);
 
     expect(requestedModels(fetchMock)).toEqual([
-      'z-ai/glm-5.3:free',
-      'nvidia/nemotron-3.5-super-vl:free',
-      'nvidia/nemotron-3.5-super-vl:free',
+      'nvidia/nemotron-3.5-lightning',
+      'deepseek/deepseek-v4.1-flash-1214',
+      'deepseek/deepseek-v4.1-flash-1214',
     ]);
   });
 
@@ -111,8 +111,8 @@ describe('requestOpenRouter model fallback', () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     await expect(pending).resolves.toBe('second success');
     expect(requestedModels(fetchMock)).toEqual([
-      'z-ai/glm-5.3:free',
-      'nvidia/nemotron-3.5-super-vl:free',
+      'nvidia/nemotron-3.5-lightning',
+      'deepseek/deepseek-v4.1-flash-1214',
     ]);
   });
 });

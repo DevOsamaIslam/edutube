@@ -36,6 +36,53 @@ export interface QuizGenerationResult {
   questions: QuizQuestion[];
 }
 
+function normalized(value: string): string {
+  return value.replace(/\s+/g, ' ').trim();
+}
+
+function sentenceAround(text: string, index: number, length: number): string {
+  const before = text.slice(0, index);
+  const starts = ['. ', '? ', '! '].map((separator) => before.lastIndexOf(separator));
+  const lastStart = Math.max(...starts);
+  const start = lastStart >= 0 ? lastStart + 2 : 0;
+  const after = text.slice(index + length);
+  const ends = ['. ', '? ', '! '].map((separator) => after.indexOf(separator))
+    .filter((position) => position >= 0);
+  const end = ends.length > 0 ? index + length + Math.min(...ends) + 1 : text.length;
+  return text.slice(start, end).trim();
+}
+
+/** Return only text that occurs verbatim in the transcript. */
+export function exactTranscriptQuote(
+  transcriptText: string,
+  info: string,
+  correctAnswer: string,
+): string {
+  const transcript = normalized(transcriptText);
+  if (!transcript) return '';
+  const generated = normalized(info);
+  const withoutPrefix = generated.replace(
+    /^(?:the\s+)?(?:transcript|video|speaker)\s+(?:says|states|mentions|discusses|recommends)\s*[:\-–—]?\s*/i,
+    '',
+  ).replace(/^["“']|["”']$/g, '');
+  const candidates = [...new Set([generated, withoutPrefix].filter(Boolean))];
+  for (const candidate of candidates) {
+    for (const variant of [candidate, candidate.replace(/[.!?]$/, '')]) {
+      if (!variant) continue;
+      const index = transcript.toLowerCase().indexOf(variant.toLowerCase());
+      if (index >= 0) {
+        const quote = transcript.slice(index, index + variant.length);
+        return /\s/.test(quote) ? quote : sentenceAround(transcript, index, variant.length);
+      }
+    }
+  }
+
+  const answer = normalized(correctAnswer);
+  if (!answer) return '';
+  const answerIndex = transcript.toLowerCase().indexOf(answer.toLowerCase());
+  return answerIndex >= 0 ? sentenceAround(transcript, answerIndex, answer.length) : '';
+}
+
 /** Generate a schema-valid quiz from an untrusted video transcript. */
 export async function generateQuizQuestions(
   transcriptText: string,
@@ -80,7 +127,7 @@ export async function generateQuizQuestions(
       text: question.prompt,
       options: question.options,
       correctIndex,
-      evidence: question.info,
+      evidence: exactTranscriptQuote(transcriptText, question.info, question.correctAnswer),
       timestamp: now + index * 1000,
     });
   });

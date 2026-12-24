@@ -45,13 +45,15 @@ function fixture(existing?: PaymentRecord) {
   const users = {
     findByApiKey: vi.fn(async (key: string) => {
       if (key !== apiKey) throw new InvalidApiKeyError();
-      return { apiKey };
+      return { apiKey, credits: 1000 };
     }),
     creditForPayment: vi.fn(async () => true),
   } as unknown as UserStore;
   const payments = {
     findPayment: vi.fn(async () => existing ?? null),
-    claimPayment: vi.fn(async (input: object) => ({ record: { _id: new ObjectId(), ...input }, inserted: true })),
+    claimPayment: vi.fn(async (input: object) => ({
+      record: { _id: new ObjectId(), ...input, status: 'pending' }, inserted: true,
+    })),
     markPaymentCompleted: vi.fn(async () => undefined),
     completeSession: vi.fn(async () => undefined),
   } as unknown as PaymentStore;
@@ -166,5 +168,20 @@ describe('SolanaPaymentService attribution', () => {
     const { service, users } = fixture(existing);
     await expect(service.processTransaction('signature-1', paymentTransaction(), [])).resolves.toBe(true);
     expect(users.creditForPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it('emits detected and completed events with added and total credits', async () => {
+    const { service } = fixture();
+    const events: Array<{ type: string; creditsAdded?: number; totalCredits?: number }> = [];
+    service.onEvent((event) => events.push(event));
+
+    await expect(service.processTransaction(
+      'signature-1', paymentTransaction('one-time-token'), [session()],
+    )).resolves.toBe(true);
+
+    expect(events.map((event) => event.type)).toEqual(['detected', 'completed']);
+    expect(events[1]).toMatchObject({
+      signature: 'signature-1', creditsAdded: 1000, totalCredits: 1000,
+    });
   });
 });

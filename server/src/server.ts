@@ -186,6 +186,38 @@ export function createApp(store: UserStore, config: AppConfig) {
     });
   });
 
+  app.get('/api/payments/sol/events', requireUser, (req, res) => {
+    if (!config.payments) return res.status(503).json({ error: 'Solana payments are not configured' });
+    const apiKey = (res.locals.user as UserRecord).apiKey;
+    res.status(200).set({
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    });
+    res.flushHeaders();
+
+    const unsubscribe = config.payments.onEvent((event) => {
+      if (event.apiKey !== apiKey) return;
+      const payload = {
+        type: event.type,
+        signature: event.signature,
+        sessionId: event.sessionId,
+        lamports: event.lamports,
+        ...(event.type === 'detected'
+          ? { credits: event.credits }
+          : { creditsAdded: event.creditsAdded, totalCredits: event.totalCredits }),
+      };
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    });
+    const heartbeat = setInterval(() => res.write(': keepalive\n\n'), 15_000);
+    heartbeat.unref();
+    res.write(': connected\n\n');
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  });
+
   app.post('/api/payments/sol/sessions', requireUser, async (req, res, next) => {
     if (!config.payments) return res.status(503).json({ error: 'SOL payments are not configured' });
     if (req.body !== undefined && !isObject(req.body)) {

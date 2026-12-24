@@ -116,7 +116,10 @@ export const QUIZ_RESPONSE_SCHEMA: Record<string, unknown> = {
             maxItems: 4,
           },
           correctAnswer: { type: 'string' },
-          info: { type: 'string' },
+          info: {
+            type: 'string',
+            description: 'A verbatim quote from the transcript that supports the correct answer; no preface or paraphrase.',
+          },
         },
       },
     },
