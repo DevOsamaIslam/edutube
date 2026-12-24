@@ -13,7 +13,7 @@
     "https://*.youtube.com/*",
     "https://huggingface.co/*",
     "https://raw.githubusercontent.com/*",
-    "http://64.177.229.9:3000/*"
+    "http://64.177.34.61:3000/*"
   ],
   "background": {
     "service_worker": "src/background.ts"
