@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Box,
   Button,
+  IconButton,
   Chip,
   CircularProgress,
   LinearProgress,
@@ -22,7 +23,7 @@ import { detectWebGPU, getModelDef, modelsForMode, defaultModelForMode } from '.
 import type { BackendMode } from './backends/types';
 import PreferencesPanel from '../components/PreferencesPanel';
 import { translate, type InterfaceKey } from '../i18n';
-import type { AiMode, LanguageCode, Preferences } from '../services/PreferencesService';
+import { updatePreferences, type AiMode, type LanguageCode, type Preferences } from '../services/PreferencesService';
 
 
 interface DisplayMessage {
@@ -90,6 +91,8 @@ export default function App() {
   const [interfaceLanguage, setInterfaceLanguage] = useState<LanguageCode>('en');
   const [aiMode, setAiMode] = useState<AiMode>('remote');
   const [darkMode, setDarkMode] = useState(false);
+  const [themeSaving, setThemeSaving] = useState(false);
+  const [themeError, setThemeError] = useState('');
   const theme = useMemo(
     () => createTheme({
       palette: {
@@ -135,6 +138,21 @@ export default function App() {
     setAiMode(preferences.aiMode);
     setDarkMode(preferences.darkMode);
   }, []);
+
+  const toggleDarkMode = useCallback(async () => {
+    if (themeSaving) return;
+    setThemeSaving(true);
+    setThemeError('');
+    try {
+      const next = await updatePreferences({ darkMode: !darkMode });
+      handlePreferencesChange(next);
+    } catch {
+      setThemeError('Could not save dark mode setting.');
+    } finally {
+      setThemeSaving(false);
+    }
+  }, [darkMode, handlePreferencesChange, themeSaving]);
+
   const t = (key: InterfaceKey) => translate(interfaceLanguage, key);
 
   useEffect(() => {
@@ -361,7 +379,33 @@ export default function App() {
         <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
           {aiMode === 'local' ? 'Runs locally — nothing is sent anywhere' : 'Remote AI — uses your registered API key'}
         </Typography>
+        <IconButton
+          size="small"
+          aria-label={darkMode ? 'Light mode' : 'Dark mode'}
+          title={darkMode ? 'Light mode' : 'Dark mode'}
+          aria-pressed={darkMode}
+          disabled={themeSaving}
+          onClick={() => void toggleDarkMode()}
+          sx={{ color: 'secondary.main', border: '1px solid', borderColor: 'divider', flexShrink: 0 }}
+        >
+          {darkMode ? (
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.41-1.41" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" />
+            </svg>
+          )}
+        </IconButton>
       </Box>
+
+      {themeError && (
+        <Box sx={{ px: 3, pt: 2 }}>
+          <Alert severity="error">{themeError}</Alert>
+        </Box>
+      )}
 
       <Box sx={{ px: 3, pt: 3 }}>
         <PreferencesPanel onPreferencesChange={handlePreferencesChange} />

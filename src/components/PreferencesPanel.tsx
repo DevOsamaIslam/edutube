@@ -67,7 +67,7 @@ export function PreferencesPanel({ onPreferencesChange }: PreferencesPanelProps)
 
   const t = (key: InterfaceKey) => translate(preferences.interfaceLanguage, key);
 
-  const changePreference = async <K extends 'quizLanguage' | 'interfaceLanguage' | 'aiMode' | 'darkMode'>(key: K, value: Preferences[K]) => {
+  const changePreference = async <K extends 'quizLanguage' | 'interfaceLanguage' | 'aiMode'>(key: K, value: Preferences[K]) => {
     if (saving) return;
     const next = { ...preferences, [key]: value };
     setPreferences(next);
@@ -149,14 +149,6 @@ export function PreferencesPanel({ onPreferencesChange }: PreferencesPanelProps)
           </Select>
         </FormControl>
       </Box>
-      <FormControlLabel
-        control={<Switch
-          checked={preferences.darkMode}
-          disabled={saving}
-          onChange={(event) => void changePreference('darkMode', event.target.checked)}
-        />}
-        label={t('darkMode')}
-      />
       <FormControlLabel
         control={<Switch
           checked={preferences.aiMode === 'remote'}

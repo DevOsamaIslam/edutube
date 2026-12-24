@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   detectWebGPU: vi.fn(),
   runtimeConstruct: vi.fn(),
   runtimeTerminate: vi.fn(),
+  updatePreferences: vi.fn(),
 }));
 
 vi.mock('./backends/registry', () => ({
@@ -33,6 +34,11 @@ vi.mock('./ai-runtime', () => ({
   formatMB: (value: number | string) => String(value),
 }));
 
+vi.mock('../services/PreferencesService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/PreferencesService')>();
+  return { ...actual, updatePreferences: mocks.updatePreferences };
+});
+
 vi.mock('../components/PreferencesPanel', () => ({
   default: ({ onPreferencesChange }: {
     onPreferencesChange?: (preferences: {
@@ -46,9 +52,6 @@ vi.mock('../components/PreferencesPanel', () => ({
       <button onClick={() => onPreferencesChange?.({
         quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'remote', darkMode: false, apiKey: 'key',
       })}>Choose remote</button>
-      <button onClick={() => onPreferencesChange?.({
-        quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'remote', darkMode: true, apiKey: 'key',
-      })}>Use dark remote settings</button>
     </div>
   ),
 }));
@@ -59,6 +62,9 @@ beforeEach(() => {
   mocks.detectWebGPU.mockReset().mockResolvedValue({ supported: false });
   mocks.runtimeConstruct.mockClear();
   mocks.runtimeTerminate.mockClear();
+  mocks.updatePreferences.mockReset().mockImplementation(async (update: { darkMode?: boolean }) => ({
+    quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'remote', darkMode: update.darkMode ?? false, apiKey: 'key',
+  }));
   cachesKeys.mockClear();
   document.documentElement.dataset.theme = 'light';
   document.documentElement.style.colorScheme = 'light';
@@ -118,12 +124,14 @@ describe('AI mode interface', () => {
     await waitFor(() => expect(screen.queryByText('Checking GPU support…')).not.toBeInTheDocument());
   });
 
-  it('applies dark mode without changing the selected AI mode', async () => {
+  it('applies dark mode from the header icon without changing the selected AI mode', async () => {
     render(<App />);
-    fireEvent.click(await screen.findByText('Use dark remote settings'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dark mode' }));
 
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'));
     expect(document.documentElement.style.colorScheme).toBe('dark');
+    expect(mocks.updatePreferences).toHaveBeenCalledWith({ darkMode: true });
+    expect(screen.getByRole('button', { name: 'Light mode' })).toBeInTheDocument();
     expect(screen.getByText('Remote')).toBeInTheDocument();
     expect(screen.queryByText('Execution')).not.toBeInTheDocument();
   });
