@@ -34,8 +34,13 @@ export class OpenRouterError extends Error {
   }
 }
 
+// Keep the last successful model in memory and try it first on later calls.
+let preferredModel: string | undefined;
+
 function modelCandidates(configuredModel: string): string[] {
-  return [...new Set([configuredModel, 'openrouter/free', ...textChatModels.map((model) => model.id)])];
+  const candidates = [...new Set([configuredModel, 'openrouter/free', ...textChatModels.map((model) => model.id)])];
+  if (!preferredModel || !candidates.includes(preferredModel)) return candidates;
+  return [preferredModel, ...candidates.filter((candidate) => candidate !== preferredModel)];
 }
 
 function messageText(data: OpenRouterResponse | null): string {
@@ -137,6 +142,7 @@ export async function requestOpenRouter({
           apiKey, model: candidate, messages, maxTokens, temperature, disableReasoning, signal,
         });
         validate?.(text);
+        preferredModel = candidate;
         console.error(`[openrouter] success operation=${operation} model=${candidate} durationMs=${Date.now() - attemptStartedAt}`);
         return text;
       } catch (error) {
