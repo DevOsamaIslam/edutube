@@ -35,7 +35,6 @@ describe('requestOpenRouter model fallback', () => {
   it('tries models in order and promotes the successful fallback', async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(jsonResponse(500, {}))
-      .mockResolvedValueOnce(jsonResponse(500, {}))
       .mockResolvedValueOnce(jsonResponse(200, { choices: [{ message: { content: 'first success' } }] }))
       .mockResolvedValueOnce(jsonResponse(200, { choices: [{ message: { content: 'next success' } }] }));
     vi.stubGlobal('fetch', fetchMock);
@@ -53,10 +52,9 @@ describe('requestOpenRouter model fallback', () => {
     await requestOpenRouter(options);
 
     expect(requestedModels(fetchMock)).toEqual([
-      'configured-model',
-      'openrouter/free',
-      '~recursive/flint-latest:free',
-      '~recursive/flint-latest:free',
+      'z-ai/glm-5.3:free',
+      'nvidia/nemotron-3.5-super-vl:free',
+      'nvidia/nemotron-3.5-super-vl:free',
     ]);
   });
 
@@ -83,9 +81,38 @@ describe('requestOpenRouter model fallback', () => {
     await requestOpenRouter(options);
 
     expect(requestedModels(fetchMock)).toEqual([
-      'configured-model',
-      'openrouter/free',
-      'openrouter/free',
+      'z-ai/glm-5.3:free',
+      'nvidia/nemotron-3.5-super-vl:free',
+      'nvidia/nemotron-3.5-super-vl:free',
+    ]);
+  });
+
+  it('waits for each model request before trying the next', async () => {
+    let resolveFirst!: (response: Response) => void;
+    const firstResponse = new Promise<Response>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => firstResponse)
+      .mockResolvedValueOnce(jsonResponse(200, { choices: [{ message: { content: 'second success' } }] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const requestOpenRouter = await loadRequestOpenRouter();
+    const pending = requestOpenRouter({
+      apiKey: 'test-key',
+      model: 'configured-model',
+      messages,
+      maxTokens: 20,
+      timeoutMs: 5000,
+      attemptTimeoutMs: 1000,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    resolveFirst(jsonResponse(500, {}));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await expect(pending).resolves.toBe('second success');
+    expect(requestedModels(fetchMock)).toEqual([
+      'z-ai/glm-5.3:free',
+      'nvidia/nemotron-3.5-super-vl:free',
     ]);
   });
 });

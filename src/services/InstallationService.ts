@@ -17,6 +17,13 @@ const RegistrationResponseSchema = z.object({
   }),
 });
 
+class RegistrationError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = 'RegistrationError';
+  }
+}
+
 export interface RegistrationResult {
   apiKey: string;
   persistentToken: string;
@@ -24,6 +31,17 @@ export interface RegistrationResult {
 }
 
 async function getPersistentToken(): Promise<string> {
+  try {
+    if (typeof chrome !== 'undefined' && chrome.cookies?.get) {
+      const cookie = await chrome.cookies.get({
+        url: `${BACKEND_URL}/`,
+        name: PERSISTENT_COOKIE_NAME,
+      });
+      if (cookie?.value) return cookie.value;
+    }
+  } catch {
+    // Fall through to the stored token.
+  }
   try {
     const stored = await chrome.storage.local.get(PERSISTENT_TOKEN_STORAGE_KEY);
     const value = stored[PERSISTENT_TOKEN_STORAGE_KEY];
@@ -74,7 +92,7 @@ export async function registerExtensionUser(apiKey?: string): Promise<Registrati
   if (!response.ok || !parsed.success) {
     const message = typeof data === 'object' && data !== null && 'error' in data &&
       typeof data.error === 'string' ? data.error : 'Could not register with the backend';
-    throw new Error(message);
+    throw new RegistrationError(message, response.status);
   }
   await setPersistentToken(parsed.data.persistentToken);
   await persistBrowserCookie(parsed.data.persistentToken);
@@ -82,10 +100,21 @@ export async function registerExtensionUser(apiKey?: string): Promise<Registrati
   return parsed.data;
 }
 
-/** Do not silently replace a saved invalid key with a fresh quota. */
+/** Restore by cookie first, then validate a saved key or register a new user. */
 export async function ensureExtensionRegistration(): Promise<RegistrationResult> {
+  if (await getPersistentToken()) {
+    return registerExtensionUser();
+  }
+
   const preferences = await getPreferences();
-  return registerExtensionUser(preferences.apiKey || undefined);
+  if (preferences.apiKey) {
+    try {
+      return await registerExtensionUser(preferences.apiKey);
+    } catch (error) {
+      if (!(error instanceof RegistrationError) || error.status !== 401) throw error;
+    }
+  }
+  return registerExtensionUser();
 }
 
 export async function fetchQuota(apiKey: string): Promise<QuotaInfo> {

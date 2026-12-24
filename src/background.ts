@@ -18,6 +18,7 @@ import {
   ensureExtensionRegistration,
   fetchQuota,
   registerExtensionUser,
+  type RegistrationResult,
 } from './services/InstallationService';
 import { getPreferences } from './services/PreferencesService';
 
@@ -25,7 +26,20 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Could not reach the backend';
 }
 
+let registrationPromise: Promise<RegistrationResult> | undefined;
+
+function ensureRegistration(): Promise<RegistrationResult> {
+  if (!registrationPromise) {
+    registrationPromise = ensureExtensionRegistration().catch((error) => {
+      registrationPromise = undefined;
+      throw error;
+    });
+  }
+  return registrationPromise;
+}
+
 async function apiKey(): Promise<string> {
+  await ensureRegistration();
   const key = (await getPreferences()).apiKey;
   if (!key) throw new Error('No API key is registered. Reinstall or open Preferences to add one.');
   return key;
@@ -140,6 +154,7 @@ async function handleQuiz(request: BackendQuizRequest): Promise<BackendQuizRespo
 async function handleRegister(request: { apiKey?: unknown }): Promise<BackendRegisterResponse> {
   try {
     const result = await registerExtensionUser(typeof request.apiKey === 'string' ? request.apiKey : undefined);
+    registrationPromise = Promise.resolve(result);
     return { ok: true, ...result };
   } catch (error) {
     return { ok: false, error: errorMessage(error) };
@@ -176,8 +191,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   return false;
 });
 
-chrome.runtime.onInstalled?.addListener(() => {
-  void ensureExtensionRegistration().catch((error) => {
+function registerOnLifecycle(): void {
+  void ensureRegistration().catch((error) => {
     console.error('Extension registration failed:', errorMessage(error));
   });
-});
+}
+
+chrome.runtime.onInstalled?.addListener(registerOnLifecycle);
+chrome.runtime.onStartup?.addListener(registerOnLifecycle);

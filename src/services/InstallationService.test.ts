@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerExtensionUser } from './InstallationService';
+import { ensureExtensionRegistration, registerExtensionUser } from './InstallationService';
 import { PREFERENCES_STORAGE_KEY } from './PreferencesService';
 
 const stored: Record<string, unknown> = {};
 const cookieSet = vi.fn(async () => ({}));
+const cookieGet = vi.fn(async (): Promise<{ value: string } | null> => null);
 const get = vi.fn(async (key: string) => ({ [key]: stored[key] }));
 const set = vi.fn(async (values: Record<string, unknown>) => Object.assign(stored, values));
 
@@ -14,9 +15,11 @@ beforeEach(() => {
   get.mockClear();
   set.mockClear();
   cookieSet.mockClear();
+  cookieGet.mockReset();
+  cookieGet.mockImplementation(async () => null);
   vi.stubGlobal('chrome', {
     storage: { local: { get, set } },
-    cookies: { set: cookieSet },
+    cookies: { set: cookieSet, get: cookieGet },
   });
 });
 
@@ -55,5 +58,47 @@ describe('InstallationService', () => {
     await expect(registerExtensionUser('unknown-key')).rejects.toThrow('Invalid or missing API key');
     expect(stored[PREFERENCES_STORAGE_KEY]).toMatchObject({ apiKey: 'old-key' });
     expect(cookieSet).not.toHaveBeenCalled();
+  });
+
+  it('restores the API key from a browser cookie before using a saved key', async () => {
+    stored[PREFERENCES_STORAGE_KEY] = {
+      quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'remote', apiKey: 'old-key',
+    };
+    cookieGet.mockResolvedValue({ value: 'cookie-token' });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, apiKey: 'restored-key', persistentToken: 'cookie-token', quota }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(ensureExtensionRegistration()).resolves.toMatchObject({ apiKey: 'restored-key' });
+    const init = fetchMock.mock.calls[0][1]!;
+    expect(JSON.parse(init.body as string)).toEqual({ persistentToken: 'cookie-token' });
+    expect(stored[PREFERENCES_STORAGE_KEY]).toMatchObject({ apiKey: 'restored-key' });
+  });
+
+  it('registers a fresh user when the saved key is invalid and no cookie exists', async () => {
+    stored[PREFERENCES_STORAGE_KEY] = {
+      quizLanguage: 'en', interfaceLanguage: 'en', aiMode: 'remote', apiKey: 'old-key',
+    };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ error: 'Invalid or missing API key' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, apiKey: 'fresh-key', persistentToken: 'fresh-token', quota }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(ensureExtensionRegistration()).resolves.toMatchObject({ apiKey: 'fresh-key' });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondInit = fetchMock.mock.calls[1][1] as RequestInit;
+    expect(JSON.parse(secondInit.body as string)).toEqual({});
+    expect(stored[PREFERENCES_STORAGE_KEY]).toMatchObject({ apiKey: 'fresh-key' });
   });
 });

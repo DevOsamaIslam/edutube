@@ -23,7 +23,8 @@ const textChatModels = freeModels.filter((model) => {
   const input = model.architecture?.input_modalities || [];
   const output = model.architecture?.output_modalities || [];
   const parameters = model.supported_parameters || [];
-  return input.includes('text') && output.includes('text') && !output.includes('audio') &&
+  return model.id !== 'openrouter/free' && input.includes('text') && output.includes('text') &&
+    !output.includes('audio') &&
     (parameters.includes('max_tokens') || parameters.includes('max_completion_tokens'));
 });
 
@@ -38,7 +39,7 @@ export class OpenRouterError extends Error {
 let preferredModel: string | undefined;
 
 function modelCandidates(configuredModel: string): string[] {
-  const candidates = [...new Set([configuredModel, 'openrouter/free', ...textChatModels.map((model) => model.id)])];
+  const candidates = [...new Set([...textChatModels.map((model) => model.id), configuredModel])];
   if (!preferredModel || !candidates.includes(preferredModel)) return candidates;
   return [preferredModel, ...candidates.filter((candidate) => candidate !== preferredModel)];
 }
@@ -131,6 +132,7 @@ export async function requestOpenRouter({
   let lastError = new OpenRouterError('Unable to reach OpenRouter');
   let sawRateLimit = false;
   try {
+    // Try each model sequentially; never start the next request until this one settles.
     for (const candidate of modelCandidates(model)) {
       if (overallController.signal.aborted) break;
       const attemptController = new AbortController();
